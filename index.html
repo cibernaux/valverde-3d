@@ -62622,7 +62622,7 @@ return { SMAAPass };
 
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
 const MODELLO_URL = ['valverde_piazza.glb'];
-const MODELLO_PESO = 76884224;           // byte, solo per la barra se manca Content-Length
+const MODELLO_PESO = 76886520;           // byte, solo per la barra se manca Content-Length
 const LAT = 37.579, LON = 15.125;         // Valverde (CT)
 
 const THREE = __m_lib_three_module_js;
@@ -62940,14 +62940,14 @@ function sistemaMateriali(root) {
 }
 
 // ---------- bandiere che sventolano e acqua che scorre (deformazione nel vertex shader; nel GLB sono statiche)
-// Bandiere: uv.y = 0 sull'asta, 1 sul bordo libero; onda lungo uv.x (3 drappi affiancati nell'atlante).
+// Bandiere: uv.y = 0 sull'asta, 1 sul bordo libero; l'onda corre lungo uv.y (3 drappi affiancati nell'atlante).
 // Lo stesso codice va nel materiale di profondità, così le ombre seguono il drappo.
 function animazione(nomeMat) {
   if (nomeMat === 'Bandiere') return `
     { float fu = fract(uv.x*3.0), fv = uv.y, idb = floor(uv.x*3.0);
       float t = uVento*2.3 + idb*1.7;
-      float w = sin(fu*7.0 - t*2.1)*0.55 + sin(fu*13.0 + fv*3.0 - t*3.3)*0.25;
-      transformed += objectNormal * (w * (0.05 + 0.16*fv) * (0.4 + 0.6*fu));
+      float w = sin(fv*7.0 + fu*2.0 - t*2.1)*0.55 + sin(fv*12.0 - fu*4.0 - t*3.3)*0.25;
+      transformed += objectNormal * (w * 0.17 * fv);
       transformed.y += sin(t*1.3 + fu*5.0)*0.025*fv; }`;
   if (nomeMat === 'Acqua_filo') return `
     { transformed.x += sin(uVento*31.0 + position.y*55.0)*0.0025;
