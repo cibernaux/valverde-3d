@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Valverde 3D – Piazza del Santuario</title>
+<link rel="icon" href="data:,">
+<meta name="claude:search" content="Visualizzatore 3D in prima persona di una piazza di paese siciliano, ricostruita da dati cartografici aperti. Si cammina o si vola sul terreno tra edifici e alberi con tastiera e mouse o con i joystick touch, oppure si passa alla vista aerea. Cielo fisico con il sole nella posizione reale per il giorno e l'ora scelti (mattino, mezzogiorno, tramonto, sera con stelle), ombre morbide che seguono il visitatore, foschia del colore dell'orizzonte e occlusione ambientale; la qualità grafica si abbassa da sola sui dispositivi lenti. Simile a un walking simulator o a un plastico urbano digitale.">
+<style>
+:root{color-scheme:light dark;--bg:#9ec3ea;--ink:#1b1d1f;--panel:rgba(250,247,240,.9);--acc:#b8461f;--line:rgba(0,0,0,.14);--soft:rgba(0,0,0,.05)}
+:root[data-theme=dark]{--panel:rgba(24,24,26,.88);--ink:#f1ede4;--line:rgba(255,255,255,.16);--soft:rgba(255,255,255,.06)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--panel:rgba(24,24,26,.88);--ink:#f1ede4;--line:rgba(255,255,255,.16);--soft:rgba(255,255,255,.06)}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);font:15px/1.45 "Inter",system-ui,sans-serif;color:var(--ink)}
+canvas{display:block;touch-action:none;position:fixed;inset:0;width:100vw!important;height:100vh!important}
+#hud{position:fixed;left:12px;top:12px;width:min(370px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;backdrop-filter:blur(8px);transition:opacity .2s}
+.testa{display:flex;align-items:center;gap:8px}
+h1{font:700 20px/1.1 "Libre Caslon Text",Georgia,serif;margin:0;flex:1}
+#hud.chiuso #corpo{display:none}
+#stato{font-size:13px;margin:4px 0 6px;opacity:.85}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 14px system-ui,sans-serif;min-height:38px;padding:0 11px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{background:var(--soft)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.mini{min-height:32px;min-width:38px;padding:0 8px}
+button[aria-pressed=true]{background:var(--soft);border-color:var(--acc)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.sez{margin:10px 0 0;padding:8px 0 0;border-top:1px solid var(--line)}
+.riga{display:flex;align-items:center;gap:8px;font-size:13px}
+.riga label{white-space:nowrap;font-weight:600}
+#ora{flex:1;accent-color:var(--acc);height:28px}
+#oraTxt{font:600 13px ui-monospace,monospace;white-space:nowrap}
+#soleTxt{font-size:12px;opacity:.75;margin:2px 0 6px}
+.btns.pic button{min-height:34px;font-size:13px;padding:0 9px}
+#aiuto{font-size:13px;margin:8px 0 0;opacity:.85}
+#fonti{font-size:12px;margin:6px 0 0;opacity:.7}#fonti a{color:inherit}
+#barra{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:4px 0 8px}
+#barra i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#mirino{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px;pointer-events:none;display:none}
+#mirino::before,#mirino::after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45)}
+#mirino::before{left:8px;top:2px;width:2px;height:14px}#mirino::after{top:8px;left:2px;height:2px;width:14px}
+#diag{position:fixed;right:12px;top:12px;max-width:40vw;font:11px ui-monospace,monospace;background:var(--panel);padding:6px;border-radius:6px;white-space:pre-wrap}
+#pos{position:fixed;right:12px;bottom:12px;font:12px/1.3 ui-monospace,monospace;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+#touch{display:none}
+.pad{position:fixed;bottom:18px;width:130px;height:130px;border-radius:50%;background:rgba(0,0,0,.18);border:2px solid rgba(255,255,255,.5);touch-action:none}
+#padL{left:18px}#padR{right:18px;bottom:64px}
+.pad b{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:rgba(255,255,255,.75)}
+#aiutoTouch{display:none}
+@media(pointer:coarse){#touch{display:block}#aiutoTast{display:none}#aiutoTouch{display:inline}#mirino{display:block!important}}
+@media(pointer:fine){#hud{width:min(336px,calc(100vw - 24px));padding:9px 11px}h1{font-size:18px}button{min-height:32px;font-size:13px;padding:0 9px}.btns{gap:5px}.btns.pic button{min-height:30px;font-size:12.5px;padding:0 8px}#aiuto{font-size:12.5px}}
+@media(max-height:560px){#aiuto,#fonti{display:none}}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div class="testa"><h1>Valverde 3D</h1><button id="riduci" class="mini" aria-expanded="true" aria-label="Riduci il pannello">–</button></div>
+  <div id="corpo">
+  <p id="stato">Piazza del Santuario · caricamento del modello…</p>
+  <div id="barra"><i></i></div>
+  <div class="btns">
+    <button id="entra" class="pri" disabled>Entra</button>
+    <button id="modo">Modo: a piedi</button>
+    <button id="vaiPiazza">Piazza</button>
+    <button id="vaiAerea">Vista aerea</button>
+  </div>
+  <div class="sez">
+    <div class="riga"><label for="ora">Ora</label><input id="ora" type="range" min="6" max="21" step="0.05" value="10.5"><output id="oraTxt" for="ora">10:30</output></div>
+    <p id="soleTxt">–</p>
+    <div class="btns pic">
+      <button data-ora="mattino">Mattino</button>
+      <button data-ora="mezzogiorno">Mezzogiorno</button>
+      <button data-ora="tramonto">Tramonto</button>
+      <button data-ora="sera">Sera</button>
+      <button id="qualita" aria-label="Qualità grafica">Qualità: alta</button>
+    </div>
+  </div>
+  <p id="aiuto"><span id="aiutoTast">Clic su <b>Entra</b>, poi mouse per guardare, <b>WASD</b> per muoversi, <b>Maiusc</b> per correre, <b>F</b> volo/a piedi, <b>Spazio/C</b> su/giù in volo, <b>Esc</b> per uscire.</span><span id="aiutoTouch">Joystick sinistro per muoversi, destro per guardare.</span></p>
+  <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi da OSM.</p>
+  </div>
+</div>
+<div id="mirino"></div>
+<div id="pos">–</div>
+<pre id="diag" hidden></pre>
+<script>
+// errori raccolti nel DOM (leggibili con --dump-dom nelle prove senza interfaccia)
+(function(){var d=function(t){var e=document.getElementById('diag');if(e)e.textContent+=t+'\n';};
+addEventListener('error',function(e){var t=e.target;if(t&&t!==window&&t.tagName){d('ERRORE risorsa '+(t.src||t.href||t.tagName));if(t.tagName==='SCRIPT'){var s=document.getElementById('stato');if(s)s.textContent='Impossibile caricare la libreria 3D (rete o CDN non raggiungibile): ricarica la pagina.';}return;}d('ERRORE '+(e.message||e.type)+' '+(e.filename||'')+':'+(e.lineno||''));},true);
+addEventListener('unhandledrejection',function(e){d('ERRORE promessa '+(e.reason&&e.reason.message||e.reason));});})();
+</script>
+<div id="touch"><div class="pad" id="padL"><b></b></div><div class="pad" id="padR"><b></b></div></div>
+
+<script type="module">
+// Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
+const MODELLO_URL = ['valverde_piazza.glb'];
+const MODELLO_PESO = 62787284;           // byte, solo per la barra se manca Content-Length
+const LAT = 37.579, LON = 15.125;         // Valverde (CT)
+
+import * as THREE from './lib/three.module.js';
+import {GLTFLoader} from './lib/addons/loaders/GLTFLoader.js';
+import {PointerLockControls} from './lib/addons/controls/PointerLockControls.js';
+import {Sky} from './lib/addons/objects/Sky.js';
+import {EffectComposer} from './lib/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from './lib/addons/postprocessing/RenderPass.js';
+import {GTAOPass} from './lib/addons/postprocessing/GTAOPass.js';
+import {OutputPass} from './lib/addons/postprocessing/OutputPass.js';
+import {SMAAPass} from './lib/addons/postprocessing/SMAAPass.js';
+import {mergeGeometries} from './lib/addons/utils/BufferGeometryUtils.js';
+{
+const $ = id => document.getElementById(id);
+const stato = $('stato'), barra = $('barra').firstElementChild;
+const TOUCH = matchMedia('(pointer:coarse)').matches;
+
+// ---------- renderer, scena, camera
+const renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.6;
+renderer.shadowMap.enabled = true;
+renderer.info.autoReset = false;   // conteggio per fotogramma su tutti i passi
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+let qualita = TOUCH ? 'bassa' : 'alta', composer = null, gtao = null, autoFatto = false, ridotta = false;   // ridotta: gradino automatico sotto 'bassa'
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xc8d6e2, 80, 2200);
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.15, 5200);
+camera.rotation.order = 'YXZ';
+
+// ---------- cielo fisico (Preetham) + stelle
+const sky = new Sky();
+sky.scale.setScalar(5000);
+// più saturazione (il modello di Preetham è slavato) e limite al disco solare (niente Inf in half float)
+const SATURA = ['gl_FragColor = vec4( retColor, 1.0 );',
+  'float lu = dot( retColor, vec3( 0.2126, 0.7152, 0.0722 ) ); retColor = max( mix( vec3( lu ), retColor, 1.55 ), 0.0 );\n\t\t\tgl_FragColor = vec4( min( retColor, vec3( 40.0 ) ), 1.0 );'];
+sky.material.fragmentShader = sky.material.fragmentShader.replace(...SATURA)
+  // sotto l'orizzonte il cielo sfuma nel colore della nebbia: niente bordo netto oltre la campagna
+  .replace('uniform float mieDirectionalG;', 'uniform float mieDirectionalG;\n\t\tuniform vec3 uNebbia;')
+  .replace('gl_FragColor = vec4( min( retColor', 'retColor = mix( retColor, uNebbia, smoothstep( 0.10, -0.04, direction.y ) );\n\t\t\tgl_FragColor = vec4( min( retColor');
+sky.frustumCulled = false;
+scene.add(sky);
+const skyU = sky.material.uniforms;
+skyU.uNebbia = {value: new THREE.Color(0xc8d6e2)};
+Object.assign(skyU.turbidity, {value: 4.5}); skyU.rayleigh.value = 1.6;
+skyU.mieCoefficient.value = 0.006; skyU.mieDirectionalG.value = 0.86;
+
+// copia del cielo senza disco solare per la mappa d'ambiente (evita punti bruciati)
+const skyEnv = new Sky();
+skyEnv.material.fragmentShader = skyEnv.material.fragmentShader.replace('vSunE * 19000.0 * Fex', 'vSunE * 0.0 * Fex').replace(...SATURA);
+skyEnv.material.uniforms = skyU;   // stessi parametri
+skyEnv.scale.setScalar(100);
+const envScene = new THREE.Scene(); envScene.add(skyEnv);
+const pmrem = new THREE.PMREMGenerator(renderer);
+let envRT = null;
+
+const stelle = (() => {
+  const n = 1400, p = new Float32Array(n*3), c = new Float32Array(n*3); let s = 7;
+  const rnd = () => (s = (s*16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) {
+    const u = rnd(), v = rnd()*0.95 + 0.04, th = u*Math.PI*2, y = v, r = Math.sqrt(1 - y*y);
+    p.set([Math.cos(th)*r*2400, y*2400, Math.sin(th)*r*2400], i*3);
+    const b = 0.4 + rnd()*0.6; c.set([b, b, b*(0.9 + rnd()*0.2)], i*3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const m = new THREE.PointsMaterial({size: 1.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, fog: false, depthWrite: false});
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = -1; pts.visible = false;
+  return pts;
+})();
+scene.add(stelle);
+
+// ---------- luci
+const emi = new THREE.HemisphereLight(0xcfe0f2, 0x7a6a52, 0.4);
+scene.add(emi);
+const sole = new THREE.DirectionalLight(0xfff1dc, 3);
+sole.castShadow = true;
+sole.shadow.mapSize.set(2048, 2048);
+sole.shadow.camera.near = 1; sole.shadow.camera.far = 1400;
+scene.add(sole, sole.target);
+
+// ---------- posizione del sole (algoritmo astronomico semplificato, precisione ~0.1°)
+function posizioneSole(ms) {
+  const rad = Math.PI/180, d = ms/86400000 + 2440587.5 - 2451545.0;
+  const g = (357.529 + 0.98560028*d)*rad, q = 280.459 + 0.98564736*d;
+  const L = (q + 1.915*Math.sin(g) + 0.020*Math.sin(2*g))*rad, e = (23.439 - 0.00000036*d)*rad;
+  const ra = Math.atan2(Math.cos(e)*Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e)*Math.sin(L));
+  const gmst = (18.697374558 + 24.06570982441908*d) % 24;
+  const H = (gmst*15 + LON)*rad - ra, la = LAT*rad;
+  const alt = Math.asin(Math.sin(la)*Math.sin(dec) + Math.cos(la)*Math.cos(dec)*Math.cos(H));
+  const az = Math.atan2(-Math.sin(H), Math.tan(dec)*Math.cos(la) - Math.sin(la)*Math.cos(H)); // da nord verso est
+  return {alt, az};
+}
+const fmtRoma = new Intl.DateTimeFormat('en-US', {timeZone: 'Europe/Rome', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'});
+function partiRoma(ms) { const o = {}; for (const p of fmtRoma.formatToParts(new Date(ms))) o[p.type] = +p.value; return o; }
+const offsetRoma = ms => { const o = partiRoma(ms); return Date.UTC(o.year, o.month - 1, o.day, o.hour, o.minute, o.second) - Math.floor(ms/1000)*1000; };
+const oggi = partiRoma(Date.now());
+const DATA = {y: oggi.year, m: oggi.month, d: oggi.day};
+function msDaOra(ora) {  // ora locale di Roma (decimale) del giorno scelto → ms UTC
+  const t0 = Date.UTC(DATA.y, DATA.m - 1, DATA.d) + ora*3600e3;
+  return t0 - offsetRoma(t0 - 3600e3);
+}
+const altA = ora => posizioneSole(msDaOra(ora)).alt*180/Math.PI;
+// alba, culmine e tramonto del giorno (ricerca semplice, una volta sola)
+const EFF = (() => {
+  let alba = 7, tram = 17, culm = 12, best = -90;
+  for (let h = 4; h <= 22; h += 0.02) {
+    const a = altA(h), b = altA(h + 0.02);
+    if (a < 0 && b >= 0) alba = h; if (a >= 0 && b < 0) tram = h; if (a > best) { best = a; culm = h; }
+  }
+  return {alba, tram, culm};
+})();
+const PRESET = {
+  mattino: Math.max(6, Math.min(9, EFF.alba + 1.6)),
+  mezzogiorno: Math.round(EFF.culm*4)/4,
+  tramonto: EFF.tram - 0.3,
+  sera: Math.min(21, EFF.tram + 1.4),
+};
+
+// ---------- illuminazione in funzione dell'ora
+const lerp = (a, b, t) => a + (b - a)*t, sat = x => Math.min(1, Math.max(0, x));
+const smooth = (a, b, x) => { const t = sat((x - a)/(b - a)); return t*t*(3 - 2*t); };
+const solDir = new THREE.Vector3(), lunaDir = new THREE.Vector3(-0.35, 0.75, 0.55).normalize(), luceDir = new THREE.Vector3();
+const cA = new THREE.Color(), cB = new THREE.Color();
+const COL_SOLE = [[-2, 0xff6a2a], [2, 0xff8c48], [6, 0xffae6e], [14, 0xffd3a2], [28, 0xffead0], [50, 0xfff4e6]];
+function coloreSole(altG, out) {
+  let i = 0; while (i < COL_SOLE.length - 2 && altG > COL_SOLE[i + 1][0]) i++;
+  const [a0, c0] = COL_SOLE[i], [a1, c1] = COL_SOLE[i + 1];
+  return out.set(c0).lerp(cB.set(c1), sat((altG - a0)/(a1 - a0)));
+}
+const orizzonte = new THREE.Color(0xc8d6e2);
+let ora = 10.5, notte = 0, giorno = 1;
+
+// campiona il colore del cielo all'orizzonte (lineare) per nebbia e luce emisferica
+const campRT = new THREE.WebGLRenderTarget(4, 4, {type: THREE.UnsignedByteType});
+const campCam = new THREE.PerspectiveCamera(6, 1, 0.1, 1000);   // fascia stretta appena sopra orizzonte
+const pix = new Uint8Array(4*4*4);
+function coloreOrizzonte(out) {
+  let r = 0, g = 0, b = 0, n = 0;
+  const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
+  for (let da = 0; da < 6.28; da += Math.PI/3) {   // giro completo: la nebbia fa da media della fascia d orizzonte
+    const az = Math.atan2(solDir.x, solDir.z) + da;
+    campCam.position.set(0, 0, 0); campCam.lookAt(Math.sin(az), 0.015, Math.cos(az));
+    renderer.setRenderTarget(campRT); renderer.render(envScene, campCam);
+    renderer.readRenderTargetPixels(campRT, 0, 0, 4, 4, pix);
+    for (let i = 0; i < pix.length; i += 4) { r += pix[i]; g += pix[i + 1]; b += pix[i + 2]; n++; }
+  }
+  renderer.setRenderTarget(null); renderer.toneMapping = tm;
+  return out.setRGB(r/n/255, g/n/255, b/n/255, THREE.LinearSRGBColorSpace);
+}
+
+let envTimer = 0, envDirty = true;
+function aggiornaLuce() {
+  const ms = msDaOra(ora), {alt, az} = posizioneSole(ms), altG = alt*180/Math.PI;
+  solDir.set(Math.sin(az)*Math.cos(alt), Math.sin(alt), -Math.cos(az)*Math.cos(alt));
+  skyU.sunPosition.value.copy(solDir);
+  giorno = smooth(-4, 6, altG);       // 0 notte, 1 giorno pieno
+  notte = 1 - smooth(-12, -3, altG);
+  // luce diretta: sole di giorno, luna fredda e debole di notte
+  const forza = 5.6*smooth(-1.5, 10, altG)*lerp(0.75, 1, smooth(10, 40, altG));
+  if (altG > -1.5) { luceDir.copy(solDir); if (luceDir.y < 0.035) { luceDir.y = 0.035; luceDir.normalize(); } coloreSole(altG, sole.color); sole.intensity = forza; }
+  else { luceDir.copy(lunaDir); sole.color.set(0x9db4e0); sole.intensity = 0.5*notte; }
+  // cielo: più velato e caldo vicino all'orizzonte
+  skyU.turbidity.value = lerp(5, 2.6, smooth(0, 25, altG));
+  skyU.rayleigh.value = lerp(2.4, 1.7, smooth(-2, 20, altG));
+  coloreOrizzonte(orizzonte);
+  const notteCol = cA.set(0x0c1424);
+  orizzonte.lerp(notteCol, notte*0.85);
+  skyU.uNebbia.value.copy(orizzonte);
+  // emisferica: cielo + suolo caldo (riflesso della pietra e degli intonaci)
+  emi.color.copy(orizzonte).lerp(cB.set(0x5a7bb8), notte*0.6);
+  emi.groundColor.set(0x8a7254).multiplyScalar(lerp(0.25, 1, giorno));
+  emi.intensity = lerp(0.6, 0.26, giorno) + 0.25*(1 - giorno)*(1 - notte) + 0.32*giorno*(1 - smooth(4, 30, altG));   // a sole basso le ombre lunghe restano leggibili
+  // esposizione: adattamento dell'occhio
+  renderer.toneMappingExposure = lerp(1.45, 0.56, giorno) + 0.15*smooth(0, 8, altG)*(1 - smooth(8, 25, altG));
+  coloreNebbia();
+  stelle.visible = notte > 0.02; stelle.material.opacity = notte;
+  // nebbia: foschia più densa nelle ore basse
+  aggiornaNebbia();
+  envDirty = true;
+  const hh = Math.floor(ora), mm = Math.round((ora - hh)*60) % 60;
+  $('oraTxt').textContent = `${String(hh + (Math.round((ora - hh)*60) === 60 ? 1 : 0)).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  const azG = ((az*180/Math.PI) + 360) % 360, card = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(azG/45) % 8];
+  $('soleTxt').textContent = `${DATA.d}/${DATA.m}/${DATA.y} · ` + (altG > -0.8 ? `sole a ${altG.toFixed(0)}° sull'orizzonte, verso ${card}` : altG > -6 ? 'crepuscolo' : 'notte');
+}
+// three applica la nebbia dopo il tone mapping quando disegna sullo schermo (qualità bassa), mentre col composer
+// (qualità alta) il tone mapping arriva dopo, nell'OutputPass: in bassa la nebbia va quindi "pre-mappata" (ACES di three)
+function acesCPU(c, esp) {
+  const k = esp/0.6, r = c.r*k, g = c.g*k, b = c.b*k;
+  const fit = v => (v*(v + 0.0245786) - 0.000090537)/(v*(0.983729*v + 0.432951) + 0.238081);
+  const R = fit(0.59719*r + 0.35458*g + 0.04823*b), G = fit(0.07600*r + 0.90834*g + 0.01566*b), B = fit(0.02840*r + 0.13383*g + 0.83777*b);
+  return c.setRGB(sat(1.60475*R - 0.53108*G - 0.07367*B), sat(-0.10208*R + 1.10813*G - 0.00605*B), sat(-0.00327*R - 0.07276*G + 1.07602*B), THREE.LinearSRGBColorSpace);
+}
+function coloreNebbia() {
+  scene.fog.color.copy(orizzonte);
+  if (!(qualita === 'alta' && composer)) acesCPU(scene.fog.color, renderer.toneMappingExposure);
+  renderer.setClearColor(scene.fog.color);
+}
+function aggiornaEnv() {
+  if (envRT) envRT.dispose();
+  envRT = pmrem.fromScene(envScene, 0, 0.1, 1000);
+  scene.environment = envRT.texture;
+  envDirty = false;
+}
+function aggiornaNebbia() {
+  const alto = camera.position.y - quota(camera.position.x, camera.position.z);
+  const vela = lerp(0.6, 1, smooth(-2, 20, altSole()));
+  scene.fog.near = lerp(60, 250, sat(alto/200))*vela;
+  scene.fog.far = lerp(1900, 3200, sat(alto/250))*vela;
+}
+const altSole = () => Math.asin(solDir.y)*180/Math.PI;
+
+// ---------- terreno come griglia di quote (per camminare senza raycast pesanti)
+let H = null;           // {n, passo, lato, q: Float32Array}
+const quota = (x, z) => {   // three: x = est, z = -nord
+  if (!H) return 0;
+  const {n, passo, lato, q} = H;
+  let gx = (x + lato/2)/passo - 0.5, gy = (z + lato/2)/passo - 0.5;
+  gx = Math.min(Math.max(gx, 0), n - 1.001); gy = Math.min(Math.max(gy, 0), n - 1.001);
+  const i = gx|0, j = gy|0, fx = gx - i, fy = gy - j, a = j*n + i;
+  return q[a]*(1-fx)*(1-fy) + q[a+1]*fx*(1-fy) + q[a+n]*(1-fx)*fy + q[a+n+1]*fx*fy;
+};
+
+// campagna attorno al riquadro: un anello che parte dal bordo del terreno e sfuma nella foschia
+function creaCampagna() {
+  const L = H.lato/2 - 1, pts = [], pas = 10;
+  for (let t = -L; t < L; t += pas) pts.push([t, -L]);
+  for (let t = -L; t < L; t += pas) pts.push([L, t]);
+  for (let t = L; t > -L; t -= pas) pts.push([t, L]);
+  for (let t = L; t > -L; t -= pas) pts.push([-L, t]);
+  let media = 0; for (const [x, z] of pts) media += quota(x, z); media /= pts.length;
+  // anelli fitti vicino al bordo (triangoli poco allungati), rilievo e colore a bassa frequenza (niente striature)
+  const anelli = [1, 1.08, 1.2, 1.38, 1.65, 2.05, 2.7, 3.7, 5.3, 8, 12], pos = [], col = [], idx = [], n = pts.length;
+  const onda = (th, k, f) => Math.sin(th*3 + k*0.7 + f) + 0.6*Math.sin(th*7 - k*1.3 + 2*f) + 0.35*Math.sin(th*13 + k*2.1 + 3*f);
+  // quote del bordo smussate lungo il perimetro (media mobile ±60 m): il rumore a 2 m non si propaga in raggi
+  const qb = pts.map(([x, z]) => quota(x, z)), W = 6;
+  const qs = qb.map((_, i) => { let t = 0; for (let j = -W; j <= W; j++) t += qb[(i + j + n) % n]; return t/(2*W + 1); });
+  anelli.forEach((k, a) => {
+    pts.forEach(([x, z], i) => {
+      const th = Math.atan2(z, x), lontano = sat((k - 1)/3), qe = lerp(qb[i], qs[i], smooth(1, 1.25, k));
+      const y = a === 0 ? qb[i] - 0.4 : lerp(qe, media - 20, smooth(1, 5, k)) - 0.4 + onda(th, k, 0)*9*lontano;
+      pos.push(x*k, y, z*k);
+      const v = 0.92 + 0.1*onda(th, k, 1.7)*sat((k - 1)*3), w = 0.5 + 0.5*Math.sin(th*5 + k);
+      col.push(lerp(0.30, 0.38, w)*v, lerp(0.33, 0.35, w)*v, lerp(0.20, 0.24, w)*v);
+    });
+  });
+  for (let a = 0; a < anelli.length - 1; a++) for (let i = 0; i < n; i++) {
+    const p = a*n + i, q = a*n + (i + 1) % n;
+    idx.push(p, p + n, q, q, p + n, q + n);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  // facce rivolte verso l'alto (altrimenti dall'alto l'anello sparisce per il back-face culling)
+  let ny = 0; const nn = g.attributes.normal; for (let i = 0; i < nn.count; i++) ny += nn.getY(i);
+  if (ny < 0) { for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } g.setIndex(idx); g.computeVertexNormals(); }
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({vertexColors: true, roughness: 1, envMapIntensity: 0.2}));
+  m.receiveShadow = true;
+  scene.add(m);
+}
+
+// ---------- caricamento
+const edifici = [];   // mesh per le collisioni
+// Ogni fonte è un url, oppure una lista di url: GLB completi in cui è diviso il modello
+// (dati/dividi_glb.py), perché un file dell'artifact non può superare 32 MiB.
+async function apri(u) { const r = await fetch(u); if (!r.ok) throw new Error(u + ': ' + r.status); return r; }
+async function scarica(fonti, peso) {
+  let risposte = null, err = null;
+  for (const f of fonti) {
+    try { risposte = await Promise.all([].concat(f).map(apri)); break; }
+    catch (e) { err = e; }
+  }
+  if (!risposte) throw err;
+  const lunghezze = risposte.map(r => +r.headers.get('Content-Length'));
+  const tot = lunghezze.every(n => n > 0) ? lunghezze.reduce((a, n) => a + n, 0) : peso;
+  const file = []; let ric = 0;
+  for (const r of risposte) {
+    const rd = r.body.getReader(); const parti = []; let l = 0;
+    for (;;) { const {done, value} = await rd.read(); if (done) break; parti.push(value); ric += value.length; l += value.length;
+      barra.style.width = Math.min(100, ric/tot*100).toFixed(1) + '%';
+      stato.textContent = `Piazza del Santuario · scaricati ${(ric/1048576).toFixed(1)} di ${(tot/1048576).toFixed(1)} MB`; }
+    const buf = new Uint8Array(l); let o = 0; for (const p of parti) { buf.set(p, o); o += p.length; }
+    file.push(buf.buffer);
+  }
+  return file;
+}
+
+function sistemaMateriali(root) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    let nome = o.name; for (let p = o.parent; p && p !== root && !/Terreno|Strade/.test(nome); p = p.parent) nome += ' ' + (p.name || '');
+    const terreno = /Terreno/.test(nome), strade = /Strade/.test(nome);
+    for (const m of mats) {
+      for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap'])
+        if (m[k]) { m[k].anisotropy = MAX_ANISO; m[k].needsUpdate = true; }
+      if (m.isMeshStandardMaterial) {
+        const orto = /Ortofoto/i.test(m.name) || terreno || strade;
+        m.envMapIntensity = orto ? 0.38 : 0.42;
+        if (orto) { m.roughness = Math.max(m.roughness, 0.95); m.metalness = 0; }
+      }
+    }
+    o.castShadow = !terreno && !strade;
+    o.receiveShadow = true;
+    if (!terreno && !strade) edifici.push(o);
+  });
+}
+
+let pronto = false;
+try {
+  const [file, ter] = await Promise.all([scarica(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? [...MODELLO_URL].reverse() : MODELLO_URL, MODELLO_PESO), fetch('terreno.json').then(r => r.json())]);
+  H = {n: ter.n, passo: ter.passo_m, lato: ter.lato_m, q: Float32Array.from(ter.quote)};
+  const parti = await Promise.all(file.map(b => new GLTFLoader().parseAsync(b, '')));
+  const gltf = parti[0];   // gli extras sono uguali in tutte le parti
+  for (const p of parti) { sistemaMateriali(p.scene); scene.add(p.scene); }
+  creaCampagna();
+  barra.style.width = '100%';
+  const ex = gltf.parser.json.extras || {};
+  stato.textContent = `Piazza del Santuario · ${ex.n_edifici ?? '–'} edifici, terreno 700\u00a0×\u00a0700\u00a0m`;
+  onResize();
+  $('entra').disabled = false;
+  pronto = true;
+  fetch('alberi.json').then(r => r.ok ? r.json() : null).then(j => { if (j && j.alberi && j.alberi.length) creaAlberi(j.alberi); }).catch(() => {});
+} catch (e) {
+  stato.textContent = 'Errore nel caricamento del modello: ' + e.message;
+}
+
+// ---------- alberi (InstancedMesh low-poly)
+const tronchi = new Map();   // griglia 4 m → [x, z, raggio] per le collisioni
+const vento = {value: 0};
+function geoChioma(seed, blob) {
+  let s = seed; const rnd = () => (s = (s*16807) % 2147483647)/2147483647;
+  const parti = [];
+  for (let b = 0; b < blob; b++) {
+    const g = new THREE.IcosahedronGeometry(b ? 0.62 : 0.85, 1);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const k = 0.85 + rnd()*0.3; p.setXYZ(i, p.getX(i)*k, p.getY(i)*k*0.85, p.getZ(i)*k); }
+    if (b) { const a = b/blob*Math.PI*2 + rnd(); g.translate(Math.cos(a)*0.45, (rnd() - 0.4)*0.35, Math.sin(a)*0.45); }
+    parti.push(g.index ? g.toNonIndexed() : g);
+  }
+  const g = mergeGeometries(parti); g.computeVertexNormals();
+  // ombreggiatura interna: più scuro in basso
+  const p = g.attributes.position, c = new Float32Array(p.count*3);
+  for (let i = 0; i < p.count; i++) { const v = 0.62 + 0.38*sat((p.getY(i) + 0.9)/1.6); c.set([v, v, v], i*3); }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+function geoPalma() {
+  const fogle = [];
+  for (let k = 0; k < 9; k++) {
+    const a = k/9*Math.PI*2 + (k%2)*0.2, seg = 5, pos = [], idx = [];
+    for (let i = 0; i <= seg; i++) {
+      const t = i/seg, l = t*1.0, y = 0.25*t - 0.75*t*t, w = 0.17*Math.sin(Math.PI*Math.min(1, t*1.15 + 0.05));
+      pos.push(l, y, -w, l, y - 0.03, w);
+    }
+    for (let i = 0; i < seg; i++) { const q = i*2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+    let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    g.rotateY(a); g = g.toNonIndexed(); fogle.push(g);
+  }
+  const g = mergeGeometries(fogle); g.computeVertexNormals();
+  const p = g.attributes.position, c = new Float32Array(p.count*3);
+  for (let i = 0; i < p.count; i++) { const v = 0.7 + 0.3*sat(p.getY(i) + 0.6); c.set([v, v, v], i*3); }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+function materialeChioma(opts) {
+  const m = new THREE.MeshStandardMaterial(Object.assign({vertexColors: true, roughness: 0.85, envMapIntensity: 0.25}, opts));
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uVento = vento;
+    sh.vertexShader = 'uniform float uVento;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+      float fase = instanceMatrix[3].x*0.23 + instanceMatrix[3].z*0.19;
+      float alto = clamp(position.y + 1.0, 0.0, 2.0);
+      transformed.x += sin(uVento*1.6 + fase)*0.035*alto;
+      transformed.z += cos(uVento*1.2 + fase*1.3)*0.028*alto;
+#endif`);
+  };
+  return m;
+}
+function creaAlberi(dati) {
+  const lat = [], pal = [], con = [];
+  for (const a of dati) { const t = a[5] | 0; (t === 1 ? pal : t === 2 ? con : lat).push(a); }
+  const mTr = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 0.95, envMapIntensity: 0.2});
+  const gTr = new THREE.CylinderGeometry(0.7, 1, 1, 6, 1).translate(0, 0.5, 0);
+  const tr = new THREE.InstancedMesh(gTr, mTr, dati.length);
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
+  let s = 11; const rnd = () => (s = (s*16807) % 2147483647)/2147483647;
+  let it = 0;
+  const tronco = (x, y, z, h, r, col) => {
+    tr.setMatrixAt(it, M.compose(P.set(x, y - 0.3, z), Q.setFromEuler(E.set((rnd() - 0.5)*0.06, rnd()*6.3, (rnd() - 0.5)*0.06)), S.set(r, h + 0.3, r)));
+    tr.setColorAt(it++, C.set(col).multiplyScalar(0.8 + rnd()*0.4));
+    const k = `${Math.floor(x/4)},${Math.floor(z/4)}`; if (!tronchi.has(k)) tronchi.set(k, []); tronchi.get(k).push([x, z, r + 0.15]);
+  };
+  const gruppo = (lista, geo, mat, fn) => {
+    if (!lista.length) return;
+    const im = new THREE.InstancedMesh(geo, mat, lista.length);
+    lista.forEach((a, i) => fn(im, i, a));
+    im.castShadow = true; im.receiveShadow = true; im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere(); scene.add(im);
+  };
+  // latifoglie: tronco + chioma irregolare
+  const varianti = [geoChioma(5, 4), geoChioma(17, 5), geoChioma(29, 3)];
+  const mLat = materialeChioma({flatShading: true});
+  const perV = [[], [], []]; lat.forEach((a, i) => perV[i % 3].push(a));
+  perV.forEach((l, v) => gruppo(l, varianti[v], mLat, (im, i, [x, y, z, h, r]) => {
+    h = Math.max(2.5, h || 6); r = Math.max(1, r || h*0.35);
+    const X = x, Y = z, Z = -y, cy = h - r*0.8;
+    tronco(X, Y, Z, Math.max(1.2, cy), Math.max(0.1, h*0.028), 0x8a7562);
+    im.setMatrixAt(i, M.compose(P.set(X, Y + cy, Z), Q.setFromEuler(E.set(0, rnd()*6.3, 0)), S.set(r*(0.9 + rnd()*0.2), r*(0.85 + rnd()*0.25), r*(0.9 + rnd()*0.2))));
+    im.setColorAt(i, C.setHSL(0.23 + rnd()*0.08, 0.38 + rnd()*0.2, 0.17 + rnd()*0.1));
+  }));
+  // palme: tronco alto e sottile + ciuffo di foglie
+  gruppo(pal, geoPalma(), materialeChioma({side: THREE.DoubleSide}), (im, i, [x, y, z, h, r]) => {
+    h = Math.max(3, h || 8); r = Math.max(1.5, r || 3);
+    tronco(x, z, -y, h, 0.22 + rnd()*0.06, 0x9a8670);
+    im.setMatrixAt(i, M.compose(P.set(x, z + h, -y), Q.setFromEuler(E.set(0, rnd()*6.3, 0)), S.set(r, r*0.9, r)));
+    im.setColorAt(i, C.setHSL(0.2 + rnd()*0.06, 0.35 + rnd()*0.15, 0.22 + rnd()*0.08));
+  });
+  // conifere: tronco corto + cono
+  const gCon = mergeGeometries([new THREE.ConeGeometry(1, 0.6, 7, 1).translate(0, 0.3, 0), new THREE.ConeGeometry(0.75, 0.5, 7, 1).translate(0, 0.62, 0)].map(g => g.index ? g.toNonIndexed() : g));
+  gCon.computeVertexNormals();
+  { const p = gCon.attributes.position, c = new Float32Array(p.count*3); for (let i = 0; i < p.count; i++) { const v = 0.65 + 0.35*p.getY(i)/0.9; c.set([v, v, v], i*3); } gCon.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+  gruppo(con, gCon, materialeChioma({flatShading: true}), (im, i, [x, y, z, h, r]) => {
+    h = Math.max(3, h || 10); r = Math.max(0.8, r || h*0.22);
+    tronco(x, z, -y, h*0.25, Math.max(0.12, h*0.025), 0x75604e);
+    im.setMatrixAt(i, M.compose(P.set(x, z + h*0.12, -y), Q.setFromEuler(E.set(0, rnd()*6.3, 0)), S.set(r, h*0.92, r)));
+    im.setColorAt(i, C.setHSL(0.3 + rnd()*0.06, 0.3 + rnd()*0.15, 0.13 + rnd()*0.06));
+  });
+  tr.count = it; tr.castShadow = true; tr.receiveShadow = true; tr.instanceMatrix.needsUpdate = true;
+  if (tr.instanceColor) tr.instanceColor.needsUpdate = true;
+  tr.computeBoundingSphere(); scene.add(tr);
+}
+
+// ---------- post-processing e qualità
+function creaComposer() {
+  const w = innerWidth, h = innerHeight, pr = renderer.getPixelRatio();
+  // HDR half float senza MSAA (MSAA su half float è lentissimo su molte GPU): antialias con SMAA dopo l'OutputPass
+  const rt = new THREE.WebGLRenderTarget(w*pr, h*pr, {type: THREE.HalfFloatType});
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  gtao = new GTAOPass(scene, camera, w*pr/2, h*pr/2);
+  const sOrig = gtao.setSize.bind(gtao);
+  gtao.setSize = (W, H) => sOrig(Math.ceil(W/2), Math.ceil(H/2));   // occlusione a metà risoluzione: costa ~1/4
+  gtao.updateGtaoMaterial({radius: 1.6, distanceExponent: 1.4, thickness: 2.5, scale: 1.1, samples: 10, distanceFallOff: 1});
+  gtao.updatePdMaterial({lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 10});
+  gtao.blendIntensity = 0.9;
+  const rOrig = gtao.render.bind(gtao);
+  gtao.render = (...a) => { sky.visible = false; rOrig(...a); sky.visible = true; };   // il cielo non fa occlusione
+  composer.addPass(gtao);
+  composer.addPass(new OutputPass());
+  composer.addPass(new SMAAPass(w*pr, h*pr));
+}
+function impostaQualita(q) {
+  qualita = q;
+  const alta = q === 'alta';
+  renderer.setPixelRatio(alta ? Math.min(devicePixelRatio, 1.5) : ridotta ? 0.75 : 1);
+  const ms = alta ? 2048 : ridotta ? 512 : 1024;
+  if (sole.shadow.mapSize.x !== ms) { sole.shadow.mapSize.set(ms, ms); if (sole.shadow.map) { sole.shadow.map.dispose(); sole.shadow.map = null; } }
+  if (alta && !composer) creaComposer();
+  onResize(); coloreNebbia();
+  $('qualita').textContent = 'Qualità: ' + q;
+  $('qualita').setAttribute('aria-pressed', alta ? 'true' : 'false');
+}
+$('qualita').onclick = () => { autoFatto = true; ridotta = false; impostaQualita(qualita === 'alta' ? 'bassa' : 'alta'); };
+
+// ---------- ombre: riquadro che segue la camera, agganciato ai texel (niente tremolio)
+const lightM = new THREE.Matrix4(), lightMi = new THREE.Matrix4(), cen = new THREE.Vector3(), fw = new THREE.Vector3();
+function aggiornaOmbre() {
+  const alto = camera.position.y - quota(camera.position.x, camera.position.z);
+  const mezzo = Math.min(380, Math.max(75, 70 + alto*1.3));
+  camera.getWorldDirection(fw); fw.y = 0; if (fw.lengthSq() < 1e-6) fw.set(0, 0, -1); fw.normalize();
+  cen.copy(camera.position).addScaledVector(fw, mezzo*0.45);
+  cen.x = Math.max(-360, Math.min(360, cen.x)); cen.z = Math.max(-360, Math.min(360, cen.z));
+  cen.y = quota(cen.x, cen.z);
+  // aggancio alla griglia dei texel nello spazio della luce
+  lightM.lookAt(luceDir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)); lightMi.copy(lightM).invert();
+  const texel = 2*mezzo/sole.shadow.mapSize.x;
+  cen.applyMatrix4(lightMi); cen.x = Math.round(cen.x/texel)*texel; cen.y = Math.round(cen.y/texel)*texel; cen.applyMatrix4(lightM);
+  sole.target.position.copy(cen);
+  sole.position.copy(cen).addScaledVector(luceDir, 600);
+  const c = sole.shadow.camera;
+  if (c.right !== mezzo) { c.left = -mezzo; c.right = mezzo; c.top = mezzo; c.bottom = -mezzo; c.updateProjectionMatrix(); }
+  sole.shadow.normalBias = texel*1.6;
+  sole.shadow.bias = -0.00004;
+  sole.shadow.radius = 2;
+}
+
+// ---------- ora del giorno: HUD
+const cursore = $('ora');
+function impostaOra(h) { ora = Math.min(21, Math.max(6, h)); cursore.value = ora; aggiornaLuce(); }
+cursore.addEventListener('input', () => impostaOra(+cursore.value));
+for (const b of document.querySelectorAll('[data-ora]')) b.onclick = () => impostaOra(PRESET[b.dataset.ora]);
+$('riduci').onclick = () => { const c = $('hud').classList.toggle('chiuso'); $('riduci').textContent = c ? '+' : '–'; $('riduci').setAttribute('aria-expanded', String(!c)); $('riduci').setAttribute('aria-label', c ? 'Apri il pannello' : 'Riduci il pannello'); };
+// default: oggi alle 10:30 ora di Roma
+impostaOra(10.5);
+
+// ---------- comandi
+const controls = new PointerLockControls(camera, document.body);
+let volo = false, vy = 0;
+const tasti = {};
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; tasti[e.code] = true; if (e.code === 'KeyF') cambiaModo(); });
+addEventListener('keyup', e => { tasti[e.code] = false; });
+$('entra').onclick = () => { try { controls.lock(); } catch (_) {} };
+controls.addEventListener('lock', () => { $('hud').style.opacity = .25; $('mirino').style.display = 'block'; });
+controls.addEventListener('unlock', () => { $('hud').style.opacity = 1; $('mirino').style.display = 'none'; });
+function cambiaModo() { volo = !volo; $('modo').textContent = 'Modo: ' + (volo ? 'volo' : 'a piedi'); vy = 0; }
+$('modo').onclick = cambiaModo;
+
+const OCCHI = 1.7;
+function vai(x, z, h, yaw, pitch, inVolo) {
+  if (volo !== inVolo) cambiaModo();
+  camera.position.set(x, quota(x, z) + h, z);
+  camera.rotation.set(pitch, yaw, 0);
+}
+// Piazza: centro scena, sguardo verso il Santuario a nord-est (three: +x, -z)
+const piazza = () => vai(2, 9, OCCHI, -0.55, 0.05, false);   // fuori dal filare di alberi
+$('vaiPiazza').onclick = piazza;
+$('vaiAerea').onclick = () => vai(-230, 240, 170, -0.78, -0.55, true);
+
+// joystick touch
+const stick = {L: [0, 0], R: [0, 0]};
+for (const k of ['L', 'R']) {
+  const pad = $('pad' + k), pom = pad.firstElementChild; let id = null;
+  const muovi = e => { const r = pad.getBoundingClientRect(); let dx = (e.clientX - r.left - r.width/2)/(r.width/2), dy = (e.clientY - r.top - r.height/2)/(r.height/2);
+    const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } stick[k] = [dx, dy]; pom.style.transform = `translate(${dx*39}px,${dy*39}px)`; };
+  pad.addEventListener('pointerdown', e => { id = e.pointerId; pad.setPointerCapture(id); muovi(e); });
+  pad.addEventListener('pointermove', e => { if (e.pointerId === id) muovi(e); });
+  const fine = () => { id = null; stick[k] = [0, 0]; pom.style.transform = ''; };
+  pad.addEventListener('pointerup', fine); pad.addEventListener('pointercancel', fine);
+}
+
+// ---------- movimento con collisioni semplici su edifici e tronchi
+const ray = new THREE.Raycaster(); ray.far = 0.6;
+const dir = new THREE.Vector3(), avanti = new THREE.Vector3(), destra = new THREE.Vector3(), orig = new THREE.Vector3(), dOr = new THREE.Vector3();
+function bloccato(pos, d) {
+  for (const h of [0.5, 1.4]) {
+    ray.set(orig.set(pos.x, pos.y - OCCHI + h, pos.z), d);
+    if (ray.intersectObjects(edifici, false).length) return true;
+  }
+  const nx = pos.x + d.x*0.4, nz = pos.z + d.z*0.4;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    const l = tronchi.get(`${Math.floor(nx/4) + i},${Math.floor(nz/4) + j}`);
+    if (l) for (const [x, z, r] of l) if (Math.hypot(nx - x, nz - z) < r + 0.25 && Math.hypot(pos.x - x, pos.z - z) > Math.hypot(nx - x, nz - z)) return true;
+  }
+  return false;
+}
+const orologio = new THREE.Clock();
+let fpsN = 0, fpsT = 0, fps = 0, autoT = 0, autoN = 0, autoS = 0;
+function ciclo() {
+  requestAnimationFrame(ciclo);
+  const dtv = orologio.getDelta(), dt = Math.min(dtv, 0.05);
+  const r = stick.R; camera.rotation.y -= r[0]*1.8*dt; camera.rotation.x = Math.max(-1.4, Math.min(1.4, camera.rotation.x - r[1]*1.4*dt));
+  let f = (tasti.KeyW || tasti.ArrowUp ? 1 : 0) - (tasti.KeyS || tasti.ArrowDown ? 1 : 0) - stick.L[1];
+  let s = (tasti.KeyD || tasti.ArrowRight ? 1 : 0) - (tasti.KeyA || tasti.ArrowLeft ? 1 : 0) + stick.L[0];
+  const vel = (tasti.ShiftLeft || tasti.ShiftRight ? 9 : 4.2) * (volo ? 4 : 1);
+  camera.getWorldDirection(avanti); if (!volo) { avanti.y = 0; avanti.normalize(); }
+  destra.crossVectors(avanti, camera.up).normalize();
+  dir.set(0, 0, 0).addScaledVector(avanti, f).addScaledVector(destra, s);
+  if (dir.lengthSq() > 0) {
+    dir.normalize();
+    if (volo || !bloccato(camera.position, dOr.set(dir.x, 0, dir.z).normalize())) camera.position.addScaledVector(dir, vel*dt);
+  }
+  const suolo = quota(camera.position.x, camera.position.z);
+  if (volo) {
+    camera.position.y += ((tasti.Space ? 1 : 0) - (tasti.KeyC ? 1 : 0)) * vel * dt;
+    camera.position.y = Math.max(camera.position.y, suolo + 1);
+  } else {
+    camera.position.y += (suolo + OCCHI - camera.position.y) * Math.min(1, dt*12);   // segue il terreno
+  }
+  // luce, ombre, ambiente
+  vento.value = performance.now()/1000;
+  aggiornaOmbre(); aggiornaNebbia();
+  envTimer -= dtv; if (envDirty && envTimer <= 0) { aggiornaEnv(); envTimer = 0.12; }
+  sky.position.copy(camera.position); stelle.position.copy(camera.position);
+  renderer.info.reset();
+  if (qualita === 'alta' && composer) composer.render(dt); else renderer.render(scene, camera);
+  // fps e qualità adattiva (una volta, dopo il caricamento)
+  fpsN++; fpsT += dtv;
+  if (fpsT >= 1) { fps = fpsN/fpsT; fpsN = 0; fpsT = 0; }
+  if (pronto && !autoFatto && document.visibilityState === 'visible') {
+    autoT += dtv; if (autoT > 1.5) { autoN++; autoS += dtv; }
+    if (autoT > 5) {
+      const media = autoS/autoN; autoT = 0; autoN = 0; autoS = 0; autoFatto = true;
+      if (media > 1/33 && qualita === 'alta') { impostaQualita('bassa'); autoFatto = false; stato.textContent += ' · qualità ridotta per fluidità'; }
+      else if (media > 1/24 && qualita === 'bassa' && !ridotta) { ridotta = true; impostaQualita('bassa'); }
+    }
+  }
+  if (misura && pronto) {
+    misura.t += dtv; if (misura.t > 0) misura.n++;
+    if (misura.t >= 3) { const d = $('diag'); d.hidden = false; d.dataset.fps = (misura.n/misura.t).toFixed(1);
+      d.textContent += `FPS ${(misura.n/misura.t).toFixed(1)} (${misura.n} frame in ${misura.t.toFixed(2)} s, qualità ${qualita}, ${renderer.info.render.calls} draw call, ${(renderer.info.render.triangles/1e6).toFixed(2)} M triangoli)\n`;
+      document.title = 'FPS ' + (misura.n/misura.t).toFixed(1); misura = null; }
+  }
+  $('pos').textContent = `E ${camera.position.x.toFixed(0)} m · N ${(-camera.position.z).toFixed(0)} m · quota ${(camera.position.y + 300).toFixed(1)} m · ${fps.toFixed(0)} fps`;
+}
+function onResize() {
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); }
+}
+addEventListener('resize', onResize);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { autoT = 0; autoN = 0; autoS = 0; } });
+impostaQualita(qualita);
+piazza();
+
+// ---------- viste richiamabili via hash (es. #aerea,tramonto,bassa · #piazza · #sera · #fps)
+const VISTE = {piazza, aerea: () => $('vaiAerea').onclick()};
+let misura = null;
+function applicaHash() {
+  const t = decodeURIComponent(location.hash.slice(1)).toLowerCase().split(/[,&+;\s]+/).filter(Boolean);
+  for (const k of t) {
+    if (VISTE[k]) VISTE[k]();
+    else if (k in PRESET) impostaOra(PRESET[k]);
+    else if (/^\d{1,2}([.:]\d+)?$/.test(k)) { const [h, m] = k.split(/[.:]/); impostaOra(+h + (m ? (k.includes(':') ? +m/60 : +('0.' + m)) : 0)); }
+    else if (k === 'alta' || k === 'bassa') { autoFatto = true; impostaQualita(k); }
+    else if (k === 'chiuso' && !$('hud').classList.contains('chiuso')) $('riduci').onclick();
+    else if (k === 'fps') misura = {t: -2, n: 0};          // 2 s di assestamento, poi 3 s di conteggio
+  }
+}
+addEventListener('hashchange', applicaHash);
+applicaHash();
+// accesso per prove dalla console (alberi di prova, misure)
+window.V3D = {scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, fps: () => fps};
+ciclo();
+}
+</script>
+</body>
+</html>
