@@ -61,6 +61,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     <button id="entra" class="pri" disabled>Entra</button>
     <button id="modo">Modo: a piedi</button>
     <button id="vaiPiazza">Piazza</button>
+    <button id="vaiMunicipio">Municipio</button>
+    <button id="vaiRetro">Retro municipio</button>
     <button id="vaiAerea">Vista aerea</button>
   </div>
   <div class="sez">
@@ -75,7 +77,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     </div>
   </div>
   <p id="aiuto"><span id="aiutoTast">Clic su <b>Entra</b>, poi mouse per guardare, <b>WASD</b> per muoversi, <b>Maiusc</b> per correre, <b>F</b> volo/a piedi, <b>Spazio/C</b> su/giù in volo, <b>Esc</b> per uscire.</span><span id="aiutoTouch">Joystick sinistro per muoversi, destro per guardare.</span></p>
-  <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi da OSM.</p>
+  <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi stimati da ortofoto AGEA 2019 e OSM.</p>
   </div>
 </div>
 <div id="mirino"></div>
@@ -62620,6 +62622,7 @@ class SMAAPass extends Pass {
 return { SMAAPass };
 })();
 
+
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
 const MODELLO_URL = ['valverde_piazza.glb'];
 const MODELLO_PESO = 76886520;           // byte, solo per la barra se manca Content-Length
@@ -62650,6 +62653,17 @@ renderer.shadowMap.enabled = true;
 renderer.info.autoReset = false;   // conteggio per fotogramma su tutti i passi
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  stato.textContent = 'Contesto grafico perso: attendere il ripristino o ricaricare la pagina.';
+  $('entra').disabled = true;
+  $('diag').textContent += 'ERRORE contesto WebGL perso\n';
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  stato.textContent = 'Contesto grafico ripristinato.';
+  $('entra').disabled = !pronto;
+  envDirty = true;
+});
 const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
 let qualita = TOUCH ? 'bassa' : 'alta', composer = null, gtao = null, autoFatto = false, ridotta = false;   // ridotta: gradino automatico sotto 'bassa'
 
@@ -62678,6 +62692,14 @@ skyU.mieCoefficient.value = 0.006; skyU.mieDirectionalG.value = 0.86;
 // copia del cielo senza disco solare per la mappa d'ambiente (evita punti bruciati)
 const skyEnv = new Sky();
 skyEnv.material.fragmentShader = skyEnv.material.fragmentShader.replace('vSunE * 19000.0 * Fex', 'vSunE * 0.0 * Fex').replace(...SATURA);
+// Preetham è un modello diurno: sotto l'orizzonte produce un cielo marrone.
+// La transizione notturna vale anche per l'ambiente riflesso dai materiali.
+skyU.uNotte = {value: 0};
+for (const cielo of [sky, skyEnv]) {
+  cielo.material.fragmentShader = cielo.material.fragmentShader
+    .replace('uniform float mieDirectionalG;', 'uniform float mieDirectionalG;\n uniform float uNotte;')
+    .replace('gl_FragColor = vec4( min( retColor', 'retColor = mix(retColor, vec3(0.001, 0.002, 0.006), uNotte);\n gl_FragColor = vec4( min( retColor');
+}
 skyEnv.material.uniforms = skyU;   // stessi parametri
 skyEnv.scale.setScalar(100);
 const envScene = new THREE.Scene(); envScene.add(skyEnv);
@@ -62786,6 +62808,7 @@ function aggiornaLuce() {
   skyU.sunPosition.value.copy(solDir);
   giorno = smooth(-4, 6, altG);       // 0 notte, 1 giorno pieno
   notte = 1 - smooth(-12, -3, altG);
+  skyU.uNotte.value = notte;
   // luce diretta: sole di giorno, luna fredda e debole di notte
   const forza = 5.6*smooth(-1.5, 10, altG)*lerp(0.75, 1, smooth(10, 40, altG));
   if (altG > -1.5) { luceDir.copy(solDir); if (luceDir.y < 0.035) { luceDir.y = 0.035; luceDir.normalize(); } coloreSole(altG, sole.color); sole.intensity = forza; }
@@ -62846,10 +62869,19 @@ const quota = (x, z) => {   // three: x = est, z = -nord
   if (!H) return 0;
   const {n, passo, lato, q} = H;
   let gx = (x + lato/2)/passo - 0.5, gy = (z + lato/2)/passo - 0.5;
-  gx = Math.min(Math.max(gx, 0), n - 1.001); gy = Math.min(Math.max(gy, 0), n - 1.001);
-  const i = gx|0, j = gy|0, fx = gx - i, fy = gy - j, a = j*n + i;
+  gx = Math.min(Math.max(gx, 0), n - 1); gy = Math.min(Math.max(gy, 0), n - 1);
+  // L'ultima cella usa fx/fy=1: restituisce esattamente il campione di bordo.
+  const i = Math.min(Math.floor(gx), n - 2), j = Math.min(Math.floor(gy), n - 2);
+  const fx = gx - i, fy = gy - j, a = j*n + i;
   return q[a]*(1-fx)*(1-fy) + q[a+1]*fx*(1-fy) + q[a+n]*(1-fx)*fy + q[a+n+1]*fx*fy;
 };
+
+function validaTerreno(ter) {
+  if (!Number.isInteger(ter.n) || ter.n < 2 || !Number.isFinite(ter.passo_m) || ter.passo_m <= 0 ||
+      !Number.isFinite(ter.lato_m) || Math.abs(ter.n*ter.passo_m - ter.lato_m) > 1e-6 ||
+      !Array.isArray(ter.quote) || ter.quote.length !== ter.n*ter.n || !ter.quote.every(Number.isFinite))
+    throw new Error('terreno.json: griglia di quote non valida');
+}
 
 // campagna attorno al riquadro: un anello che parte dal bordo del terreno e sfuma nella foschia
 function creaCampagna() {
@@ -62890,6 +62922,70 @@ function creaCampagna() {
   scene.add(m);
 }
 
+// ---------- inserti bianchi: quadrati metrici sul pavimento esistente
+// L'atlante originale contiene trattini ~32x12 cm. Un'unica mesh di intarsi
+// 32x32 cm li copre, senza deformare UV, fascia perimetrale o motivo centrale.
+function creaInsertiQuadrati(dati) {
+  if (dati.version !== 1 || dati.side_m !== 0.32 || !Array.isArray(dati.inlays) || dati.inlays.length !== 576)
+    throw new Error('pavimento-inserti.json: dati non validi');
+  const u = new THREE.Vector3().fromArray(dati.u), v = new THREE.Vector3().fromArray(dati.v);
+  const n = new THREE.Vector3().fromArray(dati.normal), c = new THREE.Color();
+  const pos = [], norm = [], colori = [], h = dati.side_m/2;
+  // Ordine antiorario visto dall'alto (V x U punta verso l'alto).
+  const vertici = [[-1,-1],[-1,1],[1,1],[-1,-1],[1,1],[1,-1]];
+  for (const tile of dati.inlays) {
+    if (tile.center.length !== 3 || tile.color.length !== 3 || ![...tile.center,...tile.color].every(Number.isFinite))
+      throw new Error('pavimento-inserti.json: inserto non valido');
+    const centro = new THREE.Vector3().fromArray(tile.center).addScaledVector(n,dati.surface_offset_m);
+    c.setRGB(...tile.color, THREE.SRGBColorSpace);
+    for (const [a,b] of vertici) {
+      const p = centro.clone().addScaledVector(u,a*h).addScaledVector(v,b*h);
+      pos.push(p.x,p.y,p.z); norm.push(n.x,n.y,n.z); colori.push(c.r,c.g,c.b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colori,3));
+  geo.computeBoundingSphere();
+  const mat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.95,metalness:0,envMapIntensity:0.38,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const mesh = new THREE.Mesh(geo,mat);
+  mesh.name = 'Pavimento_inserti_quadrati'; mesh.receiveShadow = true;
+  mesh.userData = {count:dati.inlays.length,side_m:dati.side_m};
+  scene.add(mesh);
+}
+
+// ---------- illuminazione urbana: coordinate esistenti negli extras del GLB
+// Intensità e cono sono stime visive, non un rilievo fotometrico.
+const materialiLanterne = new Set(), puntiLanterne = [], luciUrbane = [];
+let fattoreLanterne = 0, timerLanterne = 0;
+function creaIlluminazioneUrbana(punti) {
+  for (const p of punti) if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
+    puntiLanterne.push(new THREE.Vector3(p[0], p[2], -p[1]));
+  // Pool limitato: evita 41 luci per frammento e costose shadow map aggiuntive.
+  for (let i = 0; i < Math.min(4, puntiLanterne.length); i++) {
+    const l = new THREE.SpotLight(0xffd49a, 0, 24, Math.PI*0.42, 0.65, 2);
+    l.name = 'Illuminazione_urbana_' + i;
+    l.castShadow = false;
+    scene.add(l, l.target); luciUrbane.push(l);
+  }
+  aggiornaIlluminazioneUrbana(true);
+}
+function aggiornaIlluminazioneUrbana(riposiziona = false) {
+  fattoreLanterne = 1 - smooth(-4, 2, altSole());
+  for (const m of materialiLanterne) m.emissiveIntensity = lerp(1, 6, fattoreLanterne);
+  if (!riposiziona) return;
+  const vicini = puntiLanterne.map(p => ({p, d: p.distanceToSquared(camera.position)})).sort((a,b) => a.d-b.d);
+  luciUrbane.forEach((l,i) => {
+    const v = vicini[i];
+    const attiva = !!v && v.d < 32*32 && i < (qualita === 'alta' ? 4 : 2) && fattoreLanterne > 0.001;
+    l.intensity = attiva ? 65*fattoreLanterne : 0;
+    l.visible = fattoreLanterne > 0.001;
+    if (v) { l.position.copy(v.p); l.target.position.copy(v.p).add(new THREE.Vector3(0,-1,0)); }
+  });
+}
+
 // ---------- caricamento
 const edifici = [];   // mesh per le collisioni
 // Ogni fonte è un url, oppure una lista di url: GLB completi in cui è diviso il modello
@@ -62923,6 +63019,7 @@ function sistemaMateriali(root) {
     let nome = o.name; for (let p = o.parent; p && p !== root && !/Terreno|Strade/.test(nome); p = p.parent) nome += ' ' + (p.name || '');
     const terreno = /Terreno/.test(nome), strade = /Strade/.test(nome);
     for (const m of mats) {
+      if (m.name === 'Lanterne') materialiLanterne.add(m);
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap'])
         if (m[k]) { m[k].anisotropy = MAX_ANISO; m[k].needsUpdate = true; }
       if (m.isMeshStandardMaterial) {
@@ -62983,14 +63080,17 @@ function animaMesh(o, codice) {
 
 let pronto = false;
 try {
-  const [file, ter] = await Promise.all([scarica(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? [...MODELLO_URL].reverse() : MODELLO_URL, MODELLO_PESO), fetch('terreno.json').then(r => r.json())]);
+  const [file, ter, inserti] = await Promise.all([scarica(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? [...MODELLO_URL].reverse() : MODELLO_URL, MODELLO_PESO), apri('terreno.json').then(r => r.json()), apri('pavimento-inserti.json').then(r => r.json())]);
+  validaTerreno(ter);
   H = {n: ter.n, passo: ter.passo_m, lato: ter.lato_m, q: Float32Array.from(ter.quote)};
   const parti = await Promise.all(file.map(b => new GLTFLoader().parseAsync(b, '')));
   const gltf = parti[0];   // gli extras sono uguali in tutte le parti
   for (const p of parti) { sistemaMateriali(p.scene); scene.add(p.scene); }
   creaCampagna();
+  creaInsertiQuadrati(inserti);
   barra.style.width = '100%';
   const ex = gltf.parser.json.extras || {};
+  creaIlluminazioneUrbana(ex.lampioni || []);
   stato.textContent = `Piazza del Santuario · ${ex.n_edifici ?? '–'} edifici, terreno 700\u00a0×\u00a0700\u00a0m`;
   onResize();
   $('entra').disabled = false;
@@ -63174,8 +63274,10 @@ impostaOra(10.5);
 const controls = new PointerLockControls(camera, document.body);
 let volo = false, vy = 0;
 const tasti = {};
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; tasti[e.code] = true; if (e.code === 'KeyF') cambiaModo(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; tasti[e.code] = true; if (e.code === 'KeyF' && !e.repeat) cambiaModo(); });
 addEventListener('keyup', e => { tasti[e.code] = false; });
+addEventListener('blur', () => { for (const k in tasti) tasti[k] = false; });
+controls.addEventListener('unlock', () => { for (const k in tasti) tasti[k] = false; });
 $('entra').onclick = () => { try { controls.lock(); } catch (_) {} };
 controls.addEventListener('lock', () => { $('hud').style.opacity = .25; $('mirino').style.display = 'block'; });
 controls.addEventListener('unlock', () => { $('hud').style.opacity = 1; $('mirino').style.display = 'none'; });
@@ -63191,6 +63293,10 @@ function vai(x, z, h, yaw, pitch, inVolo) {
 // Piazza: centro scena, sguardo verso il Santuario a nord-est (three: +x, -z)
 const piazza = () => vai(2, 9, OCCHI, -0.55, 0.05, false);   // fuori dal filare di alberi
 $('vaiPiazza').onclick = piazza;
+const municipio = () => { vai(-23,-23,3,0,0,true); camera.lookAt(-34,28,-4); };
+const retro = () => { vai(-42,36,7,0,0,true); camera.lookAt(-42,28,8); };
+$('vaiMunicipio').onclick = municipio;
+$('vaiRetro').onclick = retro;
 $('vaiAerea').onclick = () => vai(-230, 240, 170, -0.78, -0.55, true);
 
 // joystick touch
@@ -63246,6 +63352,8 @@ function ciclo() {
   // luce, ombre, ambiente
   vento.value = performance.now()/1000;
   aggiornaOmbre(); aggiornaNebbia();
+  timerLanterne -= dtv;
+  if (timerLanterne <= 0) { aggiornaIlluminazioneUrbana(true); timerLanterne = 0.25; }
   envTimer -= dtv; if (envDirty && envTimer <= 0) { aggiornaEnv(); envTimer = 0.12; }
   sky.position.copy(camera.position); stelle.position.copy(camera.position);
   renderer.info.reset();
@@ -63280,7 +63388,7 @@ impostaQualita(qualita);
 piazza();
 
 // ---------- viste richiamabili via hash (es. #aerea,tramonto,bassa · #piazza · #sera · #fps)
-const VISTE = {piazza, aerea: () => $('vaiAerea').onclick()};
+const VISTE = {piazza, municipio, retro, aerea: () => $('vaiAerea').onclick()};
 let misura = null;
 function applicaHash() {
   const t = decodeURIComponent(location.hash.slice(1)).toLowerCase().split(/[,&+;\s]+/).filter(Boolean);
@@ -63296,7 +63404,7 @@ function applicaHash() {
 addEventListener('hashchange', applicaHash);
 applicaHash();
 // accesso per prove dalla console (alberi di prova, misure)
-window.V3D = {scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, fps: () => fps};
+window.V3D = {scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: luciUrbane.filter(l => l.intensity > 0).length, factor: fattoreLanterne}), fps: () => fps};
 ciclo();
 }
 </script>
