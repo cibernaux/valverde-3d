@@ -62665,6 +62665,49 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
   envDirty = true;
 });
 const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
+// ---------- dettaglio procedurale (anti-ripetizione e micro-rilievo), solo materiali standard del modello
+const DET = {value: 1};
+function aggiungiDettaglio(m) {
+  if (m.userData.det || /Acqua|Bandier|Lanterne|Vetro|vetro|cielo|foglie|Aranci|chioma|fogliame|Foglie/i.test(m.name) || m.transparent || m.alphaTest > 0) return;
+  m.userData.det = true;
+  const prec = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    if (prec) prec(sh, r);
+    sh.uniforms.uDet = DET; sh.uniforms.uFacc = {value: /^Facciata_AI|^Santuario|^Portale/.test(m.name) ? 1 : 0};
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vWP; uniform float uDet; uniform float uFacc;
+float hs(vec3 p){ p = fract(p*0.3183099 + vec3(0.71,0.113,0.419)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x), mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x), f.y),
+             mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x), mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x), f.y), f.z); }
+float fbm3(vec3 p){ return 0.55*vn(p) + 0.3*vn(p*2.13+3.1) + 0.15*vn(p*4.7+7.7); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+float dFade = 1.0 - smoothstep(14.0, 60.0, length(vViewPosition));
+float nL = fbm3(vWP*0.37), nM = fbm3(vWP*1.9 + 11.0);
+float hLum = dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11));
+diffuseColor.rgb *= mix(1.0, 0.80 + 0.40*nL + 0.10*(nM-0.5), uDet);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = clamp(roughnessFactor + uDet*(fbm3(vWP*3.1 + 5.0) - 0.5)*0.22, 0.05, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (uDet > 0.5 && dFade > 0.01) {
+  float h = (0.6*vn(vWP*22.0) + 0.4*vn(vWP*61.0))*0.0035*dFade;
+  h += uFacc*hLum*0.0016*dFade;      // facciate generate: il rilievo segue le linee dell'immagine (cornici, giunti, riquadri)
+  vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+  vec2 dh = vec2(dFdx(h), dFdy(h));
+  vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
+  float det = dot(dpx, r1);
+  vec3 gr = sign(det) * (dh.x*r1 + dh.y*r2);
+  vec3 nn = abs(det)*normal - gr*3.5; float nl = length(nn); if (nl > 1e-6 && nl == nl) normal = nn/nl;
+}`);
+  };
+  m.needsUpdate = true;
+}
+
+let bloom = null;   // alone notturno delle luci (passo HDR, solo qualità alta)
 let qualita = TOUCH ? 'bassa' : 'alta', composer = null, gtao = null, autoFatto = false, ridotta = false;   // ridotta: gradino automatico sotto 'bassa'
 
 const scene = new THREE.Scene();
@@ -62831,6 +62874,7 @@ function aggiornaLuce() {
   // nebbia: foschia più densa nelle ore basse
   aggiornaNebbia();
   envDirty = true;
+  aggiornaBloom();
   const hh = Math.floor(ora), mm = Math.round((ora - hh)*60) % 60;
   $('oraTxt').textContent = `${String(hh + (Math.round((ora - hh)*60) === 60 ? 1 : 0)).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   const azG = ((az*180/Math.PI) + 360) % 360, card = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(azG/45) % 8];
@@ -62926,7 +62970,7 @@ function creaCampagna() {
 // L'atlante originale contiene trattini ~32x12 cm. Un'unica mesh di intarsi
 // 32x32 cm li copre, senza deformare UV, fascia perimetrale o motivo centrale.
 function creaInsertiQuadrati(dati) {
-  if (dati.version !== 1 || dati.side_m !== 0.32 || !Array.isArray(dati.inlays) || dati.inlays.length !== 576)
+  if (dati.version !== 1 || dati.side_m !== 0.32 || !Array.isArray(dati.inlays) || dati.inlays.length < 1 || dati.inlays.length > 1000)
     throw new Error('pavimento-inserti.json: dati non validi');
   const u = new THREE.Vector3().fromArray(dati.u), v = new THREE.Vector3().fromArray(dati.v);
   const n = new THREE.Vector3().fromArray(dati.normal), c = new THREE.Color();
@@ -63084,6 +63128,7 @@ function sistemaMateriali(root) {
       if (m.name === 'Lanterne') materialiLanterne.add(m);
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap'])
         if (m[k]) { m[k].anisotropy = MAX_ANISO; m[k].needsUpdate = true; }
+      if (m.isMeshStandardMaterial) aggiungiDettaglio(m);
       if (m.isMeshStandardMaterial) {
         const orto = /Ortofoto/i.test(m.name) || terreno || strade;
         m.envMapIntensity = orto ? 0.38 : 0.42;
@@ -63270,7 +63315,39 @@ function creaAlberi(dati) {
   tr.computeBoundingSphere(); scene.add(tr);
 }
 
+
+// ---------- alone (bloom) notturno: estrae le alte luci HDR, sfoca a 1/4 di risoluzione, somma
+const { Pass: PassBase, FullScreenQuad: FSQ } = __m_lib_addons_postprocessing_Pass_js;
+class BloomNotte extends PassBase {
+  constructor(w, h) {
+    super();
+    this.strength = 0.8; this.threshold = 1.0; this.needsSwap = true;
+    const o = {type: THREE.HalfFloatType};
+    this.a = new THREE.WebGLRenderTarget(1, 1, o); this.b = new THREE.WebGLRenderTarget(1, 1, o);
+    const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
+    this.mBright = new THREE.ShaderMaterial({uniforms: {t: {value: null}, th: {value: 1}}, vertexShader: vs,
+      fragmentShader: 'uniform sampler2D t; uniform float th; varying vec2 vUv; void main(){ vec3 c = clamp(texture2D(t, vUv).rgb, 0.0, 24.0); if (!(c.r >= 0.0 && c.g >= 0.0 && c.b >= 0.0)) c = vec3(0.0); float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c*smoothstep(th, th*2.5, l), 1.0); }'});
+    this.mBlur = new THREE.ShaderMaterial({uniforms: {t: {value: null}, d: {value: new THREE.Vector2()}}, vertexShader: vs,
+      fragmentShader: 'uniform sampler2D t; uniform vec2 d; varying vec2 vUv; void main(){ vec3 s = texture2D(t, vUv).rgb*0.227; s += (texture2D(t, vUv+d*1.38).rgb + texture2D(t, vUv-d*1.38).rgb)*0.316; s += (texture2D(t, vUv+d*3.23).rgb + texture2D(t, vUv-d*3.23).rgb)*0.07; gl_FragColor = vec4(s, 1.0); }'});
+    this.mMix = new THREE.ShaderMaterial({uniforms: {t: {value: null}, bl: {value: null}, k: {value: 0.8}}, vertexShader: vs,
+      fragmentShader: 'uniform sampler2D t, bl; uniform float k; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb + texture2D(bl, vUv).rgb*k, 1.0); }'});
+    this.q = new FSQ(this.mBright);
+    this.setSize(w, h);
+  }
+  setSize(w, h) { const W = Math.max(2, Math.ceil(w/4)), H = Math.max(2, Math.ceil(h/4)); this.a.setSize(W, H); this.b.setSize(W, H); this.W = W; this.H = H; }
+  render(r, write, read) {
+    const pass = (m, target) => { this.q.material = m; r.setRenderTarget(target); this.q.render(r); };
+    this.mBright.uniforms.t.value = read.texture; this.mBright.uniforms.th.value = this.threshold; pass(this.mBright, this.a);
+    for (let i = 0; i < 3; i++) {
+      this.mBlur.uniforms.t.value = this.a.texture; this.mBlur.uniforms.d.value.set((1 + i)/this.W, 0); pass(this.mBlur, this.b);
+      this.mBlur.uniforms.t.value = this.b.texture; this.mBlur.uniforms.d.value.set(0, (1 + i)/this.H); pass(this.mBlur, this.a);
+    }
+    this.mMix.uniforms.t.value = read.texture; this.mMix.uniforms.bl.value = this.a.texture; this.mMix.uniforms.k.value = this.strength;
+    this.q.material = this.mMix; r.setRenderTarget(this.renderToScreen ? null : write); this.q.render(r);
+  }
+}
 // ---------- post-processing e qualità
+function aggiornaBloom() { if (bloom) { bloom.enabled = notte > 0.05; bloom.strength = 0.55 + 0.6*notte; } }
 function creaComposer() {
   const w = innerWidth, h = innerHeight, pr = renderer.getPixelRatio();
   // HDR half float senza MSAA (MSAA su half float è lentissimo su molte GPU): antialias con SMAA dopo l'OutputPass
@@ -63286,14 +63363,17 @@ function creaComposer() {
   const rOrig = gtao.render.bind(gtao);
   gtao.render = (...a) => { sky.visible = false; fogliame.forEach(f => f.visible = false); rOrig(...a); fogliame.forEach(f => f.visible = true); sky.visible = true; };   // il cielo non fa occlusione
   composer.addPass(gtao);
+  bloom = new BloomNotte(w*pr, h*pr); composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  aggiornaBloom();
   composer.addPass(new SMAAPass(w*pr, h*pr));
 }
 function impostaQualita(q) {
   qualita = q;
   const alta = q === 'alta';
   renderer.setPixelRatio(alta ? Math.min(devicePixelRatio, 1.5) : ridotta ? 0.75 : 1);
-  const ms = alta ? 2048 : ridotta ? 512 : 1024;
+  const ms = alta ? 4096 : ridotta ? 512 : 1024;
+  DET.value = alta ? 1 : 0;
   if (sole.shadow.mapSize.x !== ms) { sole.shadow.mapSize.set(ms, ms); if (sole.shadow.map) { sole.shadow.map.dispose(); sole.shadow.map = null; } }
   if (alta && !composer) creaComposer();
   onResize(); coloreNebbia();
