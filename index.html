@@ -62866,7 +62866,7 @@ function aggiornaLuce() {
   // emisferica: cielo + suolo caldo (riflesso della pietra e degli intonaci)
   emi.color.copy(orizzonte).lerp(cB.set(0x5a7bb8), notte*0.6);
   emi.groundColor.set(0x8a7254).multiplyScalar(lerp(0.25, 1, giorno));
-  emi.intensity = lerp(0.6, 0.26, giorno) + 0.25*(1 - giorno)*(1 - notte) + 0.2*notte + 0.32*giorno*(1 - smooth(4, 30, altG));   // + riempimento notturno: l'illuminazione pubblica deve coprire tutta l'area   // a sole basso le ombre lunghe restano leggibili
+  emi.intensity = lerp(0.6, 0.26, giorno) + 0.25*(1 - giorno)*(1 - notte) + 0.45*notte + 0.32*giorno*(1 - smooth(4, 30, altG));   // + riempimento notturno: l'illuminazione pubblica deve coprire tutta l'area   // a sole basso le ombre lunghe restano leggibili
   // esposizione: adattamento dell'occhio
   renderer.toneMappingExposure = lerp(1.45, 0.56, giorno) + 0.15*smooth(0, 8, altG)*(1 - smooth(8, 25, altG));
   coloreNebbia();
@@ -63047,11 +63047,11 @@ const materialiLanterne = new Set(), materialiIllum = new Set(), puntiLanterne =
 let fattoreLanterne = 0, timerLanterne = 0;
 function creaIlluminazioneUrbana(punti) {
   for (const p of punti) if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
-    puntiLanterne.push(new THREE.Vector3(p[0], p[2], -p[1]));
+    { const v = new THREE.Vector3(p[0], p[2], -p[1]); v.bassa = (v.y - quota(v.x, v.z)) < 4.6; puntiLanterne.push(v); }   // bassa: applique/faretti sui muri (portico), non pali stradali
   // Pool limitato: evita 41 luci per frammento e costose shadow map aggiuntive.
   for (let i = 0; i < Math.min(8, puntiLanterne.length); i++) {     // 8 luci diffuse: l'illuminazione pubblica deve coprire tutta l'area (utente 22/12/2026)
     // luci pubbliche = luci a DIFFUSIONE (globi e lanterne), non faretti: sorgente puntiforme omnidirezionale (utente 22/12/2026)
-    const l = new THREE.PointLight(0xffd49a, 0, 42, 2);
+    const l = new THREE.PointLight(0xffd49a, 0, 58, 1);   // decadimento 1/d (non 1/d^2): copre tutta l'area senza bruciare i muri vicini
     l.name = 'Illuminazione_urbana_' + i;
     l.castShadow = false;
     scene.add(l); luciUrbane.push(l);
@@ -63076,14 +63076,14 @@ function aggiornaOrologio() {
 function aggiornaIlluminazioneUrbana(riposiziona = false) {
   fattoreLanterne = 1 - smooth(-4, 2, altSole());
   aggiornaOrologio();
-  for (const m of materialiLanterne) m.emissiveIntensity = lerp(1, 6, fattoreLanterne);
-  for (const m of materialiIllum) m.emissiveIntensity = lerp(1, 2.6, fattoreLanterne);   // facciata e portico del Santuario illuminati di notte (foto utente 22/12/2026)
+  for (const m of materialiLanterne) m.emissiveIntensity = lerp(1, 3, fattoreLanterne);
+  for (const m of materialiIllum) m.emissiveIntensity = lerp(1, 1.15, fattoreLanterne);   // facciata e portico del Santuario illuminati di notte (foto utente 22/12/2026)
   if (!riposiziona) return;
   const vicini = puntiLanterne.map(p => ({p, d: p.distanceToSquared(camera.position)})).sort((a,b) => a.d-b.d);
   luciUrbane.forEach((l,i) => {
     const v = vicini[i];
-    const attiva = !!v && v.d < 60*60 && i < (qualita === 'alta' ? 8 : 4) && fattoreLanterne > 0.001;
-    l.intensity = attiva ? 62*fattoreLanterne : 0;
+    const attiva = !!v && v.d < 75*75 && i < (qualita === 'alta' ? 8 : 4) && fattoreLanterne > 0.001;
+    l.intensity = attiva ? (v.p.bassa ? 2 : 22)*fattoreLanterne : 0;   // pali stradali forti (strade e piazza), luci a muro deboli: l'ingresso del Santuario era sovraesposto (utente 22/12/2026)
     l.visible = fattoreLanterne > 0.001;
     if (v) l.position.copy(v.p);
   });
@@ -63188,7 +63188,7 @@ function sistemaMateriali(root) {
       if (m.name === 'Lanterne') materialiLanterne.add(m);
       if (/_portico$/.test(m.name)) materialiIllum.add(m);
       if (m.name === 'Acqua_fontana') acquaRealistica(m);
-      if (m.name === 'Getti_fontana') { m.transparent = true; m.opacity = 0.58; m.depthWrite = false; m.roughness = 0.08; m.envMapIntensity = 2.0; }
+      if (m.name === 'Getti_fontana' || m.name === 'Acqua_filo') { m.transparent = true; m.opacity = 1; m.depthWrite = false; m.side = THREE.DoubleSide; m.color.set(0xd6eef2); m.roughness = 0.04; m.metalness = 0; m.envMapIntensity = 2.6; }
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap'])
         if (m[k]) { m[k].anisotropy = MAX_ANISO; m[k].needsUpdate = true; }
       if (m.isMeshStandardMaterial && m.name !== 'Acqua_fontana') aggiungiDettaglio(m);
@@ -63228,6 +63228,33 @@ function animazione(nomeMat) {
       transformed.y += sin(uVento*11.0 + position.x*5.0)*0.01; }`;
   return null;
 }
+// Getti d'acqua: trasparenza di Fresnel (limpido al centro del tubo, piu' riflettente ai bordi), strisce di flusso che corrono
+// lungo il getto (uv.y = lunghezza) e onde circolari sul velo del bacino della fontanella (uv.x >= 2).
+function fluidoGetto(sh) {
+  sh.vertexShader = sh.vertexShader.replace('uniform float uVento;', 'uniform float uVento;\nvarying vec2 vGU;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n vGU = uv;');
+  sh.fragmentShader = 'uniform float uVento;\nvarying vec2 vGU;\n' + sh.fragmentShader
+    .replace('#include <opaque_fragment>', `{
+      float nv = abs(dot(normalize(vViewPosition), normal));
+      float fr = pow(1.0 - nv, 2.2);
+      float t = uVento, a;
+      if (vGU.x >= 2.0) {
+        float r = length(vGU - vec2(2.5, 0.5));
+        float on = sin(r*140.0 - t*7.0)*0.5 + 0.5;
+        a = (0.10 + 0.30*on*on) * smoothstep(0.16, 0.05, r);
+        outgoingLight += vec3(0.10*on*on);
+      } else {
+        float f1 = sin(vGU.y*70.0 - t*16.0 + vGU.x*12.57)*0.5 + 0.5;
+        float f2 = sin(vGU.y*29.0 - t*10.0 - vGU.x*6.28)*0.5 + 0.5;
+        float st = f1*f2;
+        a = 0.14 + 0.62*fr + 0.20*st;
+        a *= smoothstep(0.0, 0.05, vGU.y) * (1.0 - smoothstep(0.93, 1.0, vGU.y) * step(vGU.y, 1.0)) * (vGU.y > 1.0 ? (1.0 - smoothstep(1.9, 2.0, vGU.y)) : 1.0);
+        outgoingLight += vec3(0.16*st*(0.4 + fr));
+      }
+      diffuseColor.a = clamp(a, 0.0, 0.85);
+    }
+    #include <opaque_fragment>`);
+}
 function animaMesh(o, codice) {
   const inietta = sh => {
     sh.uniforms.uVento = vento;
@@ -63236,7 +63263,7 @@ function animaMesh(o, codice) {
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>');
   };
   const m = o.material;
-  m.onBeforeCompile = inietta;
+  m.onBeforeCompile = sh => { inietta(sh); if (m.name === 'Getti_fontana' || m.name === 'Acqua_filo') fluidoGetto(sh); };
   m.customProgramCacheKey = () => 'anim_' + m.name;
   // ombre: materiale di profondità con la stessa deformazione (objectNormal serve anche qui)
   const d = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide});
