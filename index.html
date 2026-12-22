@@ -77,7 +77,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     </div>
   </div>
   <p id="aiuto"><span id="aiutoTast">Clic su <b>Entra</b>, poi mouse per guardare, <b>WASD</b> per muoversi, <b>Maiusc</b> per correre, <b>F</b> volo/a piedi, <b>Spazio/C</b> su/giù in volo, <b>Esc</b> per uscire.</span><span id="aiutoTouch">Joystick sinistro per muoversi, destro per guardare.</span></p>
-  <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi stimati da ortofoto AGEA 2019 e OSM.</p>
+  <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi stimati da ortofoto AGEA 2019 e OSM. Piante dell'aiuola: modelli <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
   </div>
 </div>
 <div id="mirino"></div>
@@ -62624,8 +62624,8 @@ return { SMAAPass };
 
 
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
-const MODELLO_URL = ['valverde_piazza.glb'];
-const MODELLO_PESO = 76886520;           // byte, solo per la barra se manca Content-Length
+const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
+const MODELLO_PESO = 102150000;           // byte, solo per la barra se manca Content-Length
 const LAT = 37.579, LON = 15.125;         // Valverde (CT)
 
 const THREE = __m_lib_three_module_js;
@@ -62866,7 +62866,7 @@ function aggiornaLuce() {
   // emisferica: cielo + suolo caldo (riflesso della pietra e degli intonaci)
   emi.color.copy(orizzonte).lerp(cB.set(0x5a7bb8), notte*0.6);
   emi.groundColor.set(0x8a7254).multiplyScalar(lerp(0.25, 1, giorno));
-  emi.intensity = lerp(0.6, 0.26, giorno) + 0.25*(1 - giorno)*(1 - notte) + 0.32*giorno*(1 - smooth(4, 30, altG));   // a sole basso le ombre lunghe restano leggibili
+  emi.intensity = lerp(0.6, 0.26, giorno) + 0.25*(1 - giorno)*(1 - notte) + 0.2*notte + 0.32*giorno*(1 - smooth(4, 30, altG));   // + riempimento notturno: l'illuminazione pubblica deve coprire tutta l'area   // a sole basso le ombre lunghe restano leggibili
   // esposizione: adattamento dell'occhio
   renderer.toneMappingExposure = lerp(1.45, 0.56, giorno) + 0.15*smooth(0, 8, altG)*(1 - smooth(8, 25, altG));
   coloreNebbia();
@@ -63000,33 +63000,71 @@ function creaInsertiQuadrati(dati) {
   scene.add(mesh);
 }
 
+// ---------- acqua realistica delle fontane (utente 22/12/2026): superficie lucida e trasparente, riflette il cielo (envMap), increspature animate
+// con una normal map procedurale tileabile scorrevole in due direzioni. Il getto (Getti_fontana, Acqua_filo) resta animato dagli shader esistenti.
+let texAcqua = null;
+function acquaRealistica(m) {
+  if (!texAcqua) {
+    const N = 128, d = new Uint8Array(N*N*4), h = (x, y) => {
+      const u = x/N*Math.PI*2, v = y/N*Math.PI*2;
+      return Math.sin(u*3 + Math.sin(v*2)*1.3) * 0.5 + Math.sin(v*5 + u*2) * 0.3 + Math.sin((u + v)*7) * 0.18 + Math.sin((u - v)*11 + 1.7) * 0.1;
+    };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = h(x + 1, y) - h(x - 1, y), dy = h(x, y + 1) - h(x, y - 1), k = 1.0, l = Math.hypot(dx*k, dy*k, 1);
+      const i = (y*N + x)*4; d[i] = (-dx*k/l*0.5 + 0.5)*255; d[i+1] = (-dy*k/l*0.5 + 0.5)*255; d[i+2] = (1/l*0.5 + 0.5)*255; d[i+3] = 255;
+    }
+    texAcqua = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); texAcqua.wrapS = texAcqua.wrapT = THREE.RepeatWrapping;
+    texAcqua.repeat.set(5, 5); texAcqua.needsUpdate = true;
+  }
+  m.normalMap = texAcqua; m.normalScale.set(0.55, 0.55);
+  m.color.set(0x2c6f7c); m.roughness = 0.035; m.metalness = 0.0; m.envMapIntensity = 2.4;
+  m.transparent = true; m.opacity = 0.86; m.depthWrite = false; m.needsUpdate = true;
+}
 // ---------- illuminazione urbana: coordinate esistenti negli extras del GLB
 // Intensità e cono sono stime visive, non un rilievo fotometrico.
-const materialiLanterne = new Set(), puntiLanterne = [], luciUrbane = [];
+const materialiLanterne = new Set(), materialiIllum = new Set(), puntiLanterne = [], luciUrbane = [];
 let fattoreLanterne = 0, timerLanterne = 0;
 function creaIlluminazioneUrbana(punti) {
   for (const p of punti) if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
     puntiLanterne.push(new THREE.Vector3(p[0], p[2], -p[1]));
   // Pool limitato: evita 41 luci per frammento e costose shadow map aggiuntive.
-  for (let i = 0; i < Math.min(4, puntiLanterne.length); i++) {
-    const l = new THREE.SpotLight(0xffd49a, 0, 24, Math.PI*0.42, 0.65, 2);
+  for (let i = 0; i < Math.min(8, puntiLanterne.length); i++) {     // 8 luci diffuse: l'illuminazione pubblica deve coprire tutta l'area (utente 22/12/2026)
+    // luci pubbliche = luci a DIFFUSIONE (globi e lanterne), non faretti: sorgente puntiforme omnidirezionale (utente 22/12/2026)
+    const l = new THREE.PointLight(0xffd49a, 0, 42, 2);
     l.name = 'Illuminazione_urbana_' + i;
     l.castShadow = false;
-    scene.add(l, l.target); luciUrbane.push(l);
+    scene.add(l); luciUrbane.push(l);
   }
   aggiornaIlluminazioneUrbana(true);
 }
+// Orologio del campanile sincronizzato con l'ora simulata (utente 22/12/2026): le lancette sono nodi separati con perno al centro del quadrante.
+let maniOre = null, maniMin = null;
+function aggiornaOrologio() {
+  if (!maniOre) {   // il modello e' diviso in parti con lo stesso albero di nodi: la lancetta con la mesh sta in una sola parte, quindi si ruotano tutti i nodi omonimi
+    const o = [], m = [];
+    scene.traverse(x => { if (x.name === 'Lancetta_ore') o.push(x); else if (x.name === 'Lancetta_minuti') m.push(x); });
+    if (!o.length || !m.length) return;
+    maniOre = o; maniMin = m;
+  }
+  const h = ((ora % 24) + 24) % 24, mn = (h % 1) * 60, a = maniOre[0].userData.asse;
+  if (!a) return;
+  const ax = new THREE.Vector3(...a).normalize();
+  maniMin.forEach(x => x.quaternion.setFromAxisAngle(ax, -(mn / 60) * Math.PI * 2));      // senso orario visto dalla piazza (normale uscente)
+  maniOre.forEach(x => x.quaternion.setFromAxisAngle(ax, -((h % 12) / 12) * Math.PI * 2));
+}
 function aggiornaIlluminazioneUrbana(riposiziona = false) {
   fattoreLanterne = 1 - smooth(-4, 2, altSole());
+  aggiornaOrologio();
   for (const m of materialiLanterne) m.emissiveIntensity = lerp(1, 6, fattoreLanterne);
+  for (const m of materialiIllum) m.emissiveIntensity = lerp(1, 2.6, fattoreLanterne);   // facciata e portico del Santuario illuminati di notte (foto utente 22/12/2026)
   if (!riposiziona) return;
   const vicini = puntiLanterne.map(p => ({p, d: p.distanceToSquared(camera.position)})).sort((a,b) => a.d-b.d);
   luciUrbane.forEach((l,i) => {
     const v = vicini[i];
-    const attiva = !!v && v.d < 32*32 && i < (qualita === 'alta' ? 4 : 2) && fattoreLanterne > 0.001;
-    l.intensity = attiva ? 65*fattoreLanterne : 0;
+    const attiva = !!v && v.d < 60*60 && i < (qualita === 'alta' ? 8 : 4) && fattoreLanterne > 0.001;
+    l.intensity = attiva ? 62*fattoreLanterne : 0;
     l.visible = fattoreLanterne > 0.001;
-    if (v) { l.position.copy(v.p); l.target.position.copy(v.p).add(new THREE.Vector3(0,-1,0)); }
+    if (v) l.position.copy(v.p);
   });
 }
 
@@ -63127,6 +63165,8 @@ function sistemaMateriali(root) {
     const terreno = /Terreno/.test(nome), strade = /Strade/.test(nome);
     for (const m of mats) {
       if (m.name === 'Lanterne') materialiLanterne.add(m);
+      if (/_portico$/.test(m.name)) materialiIllum.add(m);
+      if (m.name === 'Acqua_fontana') acquaRealistica(m);
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap'])
         if (m[k]) { m[k].anisotropy = MAX_ANISO; m[k].needsUpdate = true; }
       if (m.isMeshStandardMaterial) aggiungiDettaglio(m);
@@ -63488,6 +63528,7 @@ let fpsN = 0, fpsT = 0, fps = 0, autoT = 0, autoN = 0, autoS = 0;
 function ciclo() {
   requestAnimationFrame(ciclo);
   const dtv = orologio.getDelta(), dt = Math.min(dtv, 0.05);
+  if (texAcqua) { texAcqua.offset.x += dt*0.018; texAcqua.offset.y += dt*0.011; }
   const r = stick.R; camera.rotation.y -= r[0]*1.8*dt; camera.rotation.x = Math.max(-1.4, Math.min(1.4, camera.rotation.x - r[1]*1.4*dt));
   let f = (tasti.KeyW || tasti.ArrowUp ? 1 : 0) - (tasti.KeyS || tasti.ArrowDown ? 1 : 0) - stick.L[1];
   let s = (tasti.KeyD || tasti.ArrowRight ? 1 : 0) - (tasti.KeyA || tasti.ArrowLeft ? 1 : 0) + stick.L[0];
