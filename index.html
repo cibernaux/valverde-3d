@@ -77,7 +77,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     </div>
   </div>
   <p id="aiuto"><span id="aiutoTast">Clic su <b>Entra</b>, poi mouse per guardare, <b>WASD</b> per muoversi, <b>Maiusc</b> per correre, <b>F</b> volo/a piedi, <b>Spazio/C</b> su/giù in volo, <b>Esc</b> per uscire.</span><span id="aiutoTouch">Joystick sinistro per muoversi, destro per guardare.</span></p>
-  <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi stimati da ortofoto AGEA 2019 e OSM. Piante dell'aiuola: modelli <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
+  <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi stimati da ortofoto AGEA 2019 e OSM. Piante dell'aiuola e alberi vicini: modelli <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
   </div>
 </div>
 <div id="mirino"></div>
@@ -63018,7 +63018,28 @@ function acquaRealistica(m) {
   }
   m.normalMap = texAcqua; m.normalScale.set(0.55, 0.55);
   m.color.set(0x2c6f7c); m.roughness = 0.035; m.metalness = 0.0; m.envMapIntensity = 2.4;
-  m.transparent = true; m.opacity = 0.86; m.depthWrite = false; m.needsUpdate = true;
+  m.transparent = true; m.opacity = 0.86; m.depthWrite = false;
+  // seconda increspatura incrociata, caustiche sul fondo e trasparenza di Fresnel (piu' opaca/riflettente a raso, piu' limpida in verticale)
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uTa = vento;
+    sh.vertexShader = 'uniform float uTa;\nvarying vec2 vAcqP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vAcqP = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = 'uniform float uTa;\nvarying vec2 vAcqP;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        { vec2 q = vAcqP*2.2; float t = uTa;
+          float c1 = sin(q.x*1.7 + q.y*1.1 + t*0.9)*sin(q.y*1.9 - q.x*0.8 - t*0.7);
+          float c2 = sin(q.x*2.9 - q.y*2.3 - t*1.1)*sin(q.y*3.3 + q.x*1.7 + t*0.8);
+          float caus = pow(clamp(1.0 - abs(c1 + c2)*0.55, 0.0, 1.0), 7.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.78, 0.80), caus*0.45); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec2 p = vAcqP*1.9; float t = uTa;
+          vec2 g = vec2(cos(p.x*2.1 + t*1.3) + cos((p.x + p.y)*1.7 - t*1.1) + 0.6*cos(p.x*5.3 - p.y*2.0 + t*2.1),
+                        cos(p.y*2.3 - t*1.2) + cos((p.x - p.y)*1.9 + t*0.9) + 0.6*cos(p.y*5.1 + p.x*2.4 - t*1.9))*0.05;
+          normal = normalize(normal + (viewMatrix*vec4(g.x, 0.0, g.y, 0.0)).xyz); }`)
+      .replace('#include <opaque_fragment>', `{ float nv = abs(dot(normalize(vViewPosition), normal)); diffuseColor.a = mix(0.97, 0.66, pow(nv, 0.7)); }
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'acqua_realistica';
+  m.needsUpdate = true;
 }
 // ---------- illuminazione urbana: coordinate esistenti negli extras del GLB
 // Intensità e cono sono stime visive, non un rilievo fotometrico.
@@ -63037,7 +63058,7 @@ function creaIlluminazioneUrbana(punti) {
   }
   aggiornaIlluminazioneUrbana(true);
 }
-// Orologio del campanile sincronizzato con l'ora simulata (utente 22/12/2026): le lancette sono nodi separati con perno al centro del quadrante.
+// Orologio del campanile sincronizzato con l'ora locale reale del dispositivo (richiesta utente 22/12/2026): le lancette sono nodi separati con perno al centro del quadrante.
 let maniOre = null, maniMin = null;
 function aggiornaOrologio() {
   if (!maniOre) {   // il modello e' diviso in parti con lo stesso albero di nodi: la lancetta con la mesh sta in una sola parte, quindi si ruotano tutti i nodi omonimi
@@ -63046,7 +63067,7 @@ function aggiornaOrologio() {
     if (!o.length || !m.length) return;
     maniOre = o; maniMin = m;
   }
-  const h = ((ora % 24) + 24) % 24, mn = (h % 1) * 60, a = maniOre[0].userData.asse;
+  const d = new Date(), mn = d.getMinutes() + d.getSeconds()/60, h = d.getHours() + mn/60, a = maniOre[0].userData.asse;   // ora locale reale del dispositivo, indipendente dall'ora simulata del cielo
   if (!a) return;
   const ax = new THREE.Vector3(...a).normalize();
   maniMin.forEach(x => x.quaternion.setFromAxisAngle(ax, -(mn / 60) * Math.PI * 2));      // senso orario visto dalla piazza (normale uscente)
@@ -63167,9 +63188,10 @@ function sistemaMateriali(root) {
       if (m.name === 'Lanterne') materialiLanterne.add(m);
       if (/_portico$/.test(m.name)) materialiIllum.add(m);
       if (m.name === 'Acqua_fontana') acquaRealistica(m);
+      if (m.name === 'Getti_fontana') { m.transparent = true; m.opacity = 0.58; m.depthWrite = false; m.roughness = 0.08; m.envMapIntensity = 2.0; }
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap'])
         if (m[k]) { m[k].anisotropy = MAX_ANISO; m[k].needsUpdate = true; }
-      if (m.isMeshStandardMaterial) aggiungiDettaglio(m);
+      if (m.isMeshStandardMaterial && m.name !== 'Acqua_fontana') aggiungiDettaglio(m);
       if (m.isMeshStandardMaterial) {
         const orto = /Ortofoto/i.test(m.name) || terreno || strade;
         m.envMapIntensity = orto ? 0.38 : 0.42;
@@ -63314,8 +63336,11 @@ function creaAlberi(dati) {
   const tronco = (x, y, z, h, r, col) => {
     tr.setMatrixAt(it, M.compose(P.set(x, y - 0.3, z), Q.setFromEuler(E.set((rnd() - 0.5)*0.06, rnd()*6.3, (rnd() - 0.5)*0.06)), S.set(r, h + 0.3, r)));
     tr.setColorAt(it++, C.set(col).multiplyScalar(0.8 + rnd()*0.4));
+    const idxT = it - 1;
     const k = `${Math.floor(x/4)},${Math.floor(z/4)}`; if (!tronchi.has(k)) tronchi.set(k, []); tronchi.get(k).push([x, z, r + 0.15]);
+    return idxT;
   };
+  const REG = [];
   const gruppo = (lista, geo, mat, fn) => {
     if (!lista.length) return;
     const im = new THREE.InstancedMesh(geo, mat, lista.length);
@@ -63331,7 +63356,8 @@ function creaAlberi(dati) {
   perV.forEach((l, v) => gruppo(l, varianti[v], mLat, (im, i, [x, y, z, h, r]) => {
     h = Math.max(2.5, h || 6); r = Math.max(1, r || h*0.35);
     const X = x, Y = z, Z = -y, cy = h - r*0.8;
-    tronco(X, Y, Z, Math.max(1.2, cy), Math.max(0.1, h*0.028), 0x8a7562);
+    const ti = tronco(X, Y, Z, Math.max(1.2, cy), Math.max(0.1, h*0.028), 0x8a7562);
+    REG.push({im, i, ti, X, Y, Z, h, r, v: h > 9 ? 3 : REG.length % 3, rot: rnd()*6.3, nasc: false});
     im.setMatrixAt(i, M.compose(P.set(X, Y + cy, Z), Q.setFromEuler(E.set(0, rnd()*6.3, 0)), S.set(r*(0.9 + rnd()*0.2), r*(0.85 + rnd()*0.25), r*(0.9 + rnd()*0.2))));
     im.setColorAt(i, C.setHSL(0.23 + rnd()*0.08, 0.3, 0.55 + rnd()*0.2));
   }));
@@ -63348,13 +63374,68 @@ function creaAlberi(dati) {
   { const p = gCon.attributes.position, c = new Float32Array(p.count*3); for (let i = 0; i < p.count; i++) { const v = 0.65 + 0.35*p.getY(i)/0.9; c.set([v, v, v], i*3); } gCon.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
   gruppo(con, chiomaCedro(), materialeFoglie('cedro'), (im, i, [x, y, z, h, r]) => {
     h = Math.max(3, h || 10); r = Math.max(0.8, r || h*0.22);
-    tronco(x, z, -y, h*0.25, Math.max(0.12, h*0.025), 0x75604e);
+    const ti = tronco(x, z, -y, h*0.25, Math.max(0.12, h*0.025), 0x75604e);
+    REG.push({im, i, ti, X: x, Y: z, Z: -y, h, r, v: 4, rot: rnd()*6.3, nasc: false});
     im.setMatrixAt(i, M.compose(P.set(x, z + h*0.12, -y), Q.setFromEuler(E.set(0, rnd()*6.3, 0)), S.set(r, h*0.92, r)));
     im.setColorAt(i, C.setHSL(0.3 + rnd()*0.06, 0.2, 0.5 + rnd()*0.15));
   });
   tr.count = it; tr.castShadow = true; tr.receiveShadow = true; tr.instanceMatrix.needsUpdate = true;
   if (tr.instanceColor) tr.instanceColor.needsUpdate = true;
   tr.computeBoundingSphere(); scene.add(tr);
+  alberiRealistici(REG, tr);
+}
+// Alberi realistici (modelli Poly Haven CC0 ridotti da tools/prepara_alberi_lod.py): solo i piu' vicini alla camera,
+// al posto della chioma procedurale; gli altri restano a bassa definizione. Specie generiche, non rilevate sul posto.
+const ALB_MODELLI = [{f: 'tree_small_02', H: 4.67, W: 3.6}, {f: 'island_tree_02', H: 3.44, W: 4.1}, {f: 'island_tree_03', H: 2.58, W: 2.95}, {f: 'jacaranda_tree', H: 19.56, W: 21}, {f: 'fir_tree_01', H: 19.22, W: 7.0}];
+let aggiornaAlberiVicini = () => {};
+async function alberiRealistici(REG, tr) {
+  const zero = new Float32Array(16);
+  let pronti;
+  try {
+    const gl = new GLTFLoader();
+    pronti = await Promise.all(ALB_MODELLI.map(m => gl.loadAsync(`natura/alberi/${m.f}.glb`)));
+  } catch (e) { console.warn('alberi realistici non caricati', e); return; }
+  const CAP = [28, 28, 28, 10, 8];
+  const varianti = pronti.map((g, vi) => {
+    const parti = [];
+    g.scene.traverse(o => {
+      if (!o.isMesh) return;
+      const mat = o.material.clone(); mat.side = THREE.DoubleSide; mat.envMapIntensity = 0.5;
+      if (mat.map && mat.name.includes('leaves')) { mat.alphaTest = 0.5; mat.transparent = false; }
+      const im = new THREE.InstancedMesh(o.geometry, mat, CAP[vi]);
+      im.count = 0; im.frustumCulled = false; im.castShadow = qualita === 'alta'; im.receiveShadow = true;
+      scene.add(im); parti.push(im); if (mat.name.includes('leaves')) fogliame.push(im);
+    });
+    return parti;
+  });
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), E = new THREE.Euler();
+  const orig = new Map();
+  const salva = (im, i) => { const k = im.id + ':' + i; if (!orig.has(k)) orig.set(k, im.instanceMatrix.array.slice(i*16, i*16 + 16)); return k; };
+  const nascondi = (r, on) => {
+    if (r.nasc === on) return; r.nasc = on;
+    for (const [im, i] of [[r.im, r.i], [tr, r.ti]]) {
+      const k = salva(im, i);
+      im.instanceMatrix.array.set(on ? zero : orig.get(k), i*16); im.instanceMatrix.needsUpdate = true;
+    }
+  };
+  aggiornaAlberiVicini = () => {
+    const raggio = qualita === 'alta' ? 42 : 18, cx = camera.position.x, cz = camera.position.z;
+    const cap = qualita === 'alta' ? 1 : 0.3;
+    const vic = [];
+    for (const r of REG) { const d = (r.X - cx)**2 + (r.Z - cz)**2; if (d < raggio*raggio) vic.push([d, r]); }
+    vic.sort((a, b) => a[0] - b[0]);
+    const n = [0, 0, 0, 0, 0], scelti = new Set();
+    for (const [, r] of vic) {
+      if (n[r.v] >= Math.floor(CAP[r.v]*cap)) continue;
+      const m = ALB_MODELLI[r.v], sy = r.h / m.H, sxz = Math.min(Math.max(2*r.r / m.W, sy*0.65), sy*1.5);
+      M.compose(P.set(r.X, r.Y, r.Z), Q.setFromEuler(E.set(0, r.rot, 0)), S.set(sxz, sy, sxz));
+      for (const im of varianti[r.v]) im.setMatrixAt(n[r.v], M);
+      n[r.v]++; scelti.add(r);
+    }
+    varianti.forEach((parti, vi) => parti.forEach(im => { im.count = n[vi]; im.instanceMatrix.needsUpdate = true; }));
+    for (const r of REG) nascondi(r, scelti.has(r));
+  };
+  aggiornaAlberiVicini();
 }
 
 
@@ -63551,7 +63632,7 @@ function ciclo() {
   vento.value = performance.now()/1000;
   aggiornaOmbre(); aggiornaNebbia();
   timerLanterne -= dtv;
-  if (timerLanterne <= 0) { aggiornaIlluminazioneUrbana(true); timerLanterne = 0.25; }
+  if (timerLanterne <= 0) { aggiornaIlluminazioneUrbana(true); aggiornaAlberiVicini(); timerLanterne = 0.25; }
   envTimer -= dtv; if (envDirty && envTimer <= 0) { aggiornaEnv(); envTimer = 0.12; }
   sky.position.copy(camera.position); stelle.position.copy(camera.position);
   renderer.info.reset();
