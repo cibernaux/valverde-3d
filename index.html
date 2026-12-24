@@ -62624,7 +62624,7 @@ return { SMAAPass };
 
 
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
-const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
+const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
 const MODELLO_PESO = 102150000;           // byte, solo per la barra se manca Content-Length
 const LAT = 37.579, LON = 15.125;         // Valverde (CT)
 
@@ -62967,10 +62967,10 @@ function creaCampagna() {
 }
 
 // ---------- inserti bianchi: quadrati metrici sul pavimento esistente
-// L'atlante originale contiene trattini ~32x12 cm. Un'unica mesh di intarsi
-// 32x32 cm li copre, senza deformare UV, fascia perimetrale o motivo centrale.
+// L'atlante originale contiene quadratini ~17 cm. Un'unica mesh di intarsi
+// 18x18 cm li copre, senza deformare UV, fascia perimetrale o motivo centrale.
 function creaInsertiQuadrati(dati) {
-  if (dati.version !== 1 || dati.side_m !== 0.32 || !Array.isArray(dati.inlays) || dati.inlays.length < 1 || dati.inlays.length > 1000)
+  if (dati.version !== 1 || dati.side_m !== 0.18 || !Array.isArray(dati.inlays) || dati.inlays.length < 1 || dati.inlays.length > 2500)
     throw new Error('pavimento-inserti.json: dati non validi');
   const u = new THREE.Vector3().fromArray(dati.u), v = new THREE.Vector3().fromArray(dati.v);
   const n = new THREE.Vector3().fromArray(dati.normal), c = new THREE.Color();
@@ -62992,7 +62992,7 @@ function creaInsertiQuadrati(dati) {
   geo.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colori,3));
   geo.computeBoundingSphere();
-  const mat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.95,metalness:0,envMapIntensity:0.38,
+  const mat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.4,metalness:0,envMapIntensity:0.6,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   const mesh = new THREE.Mesh(geo,mat);
   mesh.name = 'Pavimento_inserti_quadrati'; mesh.receiveShadow = true;
