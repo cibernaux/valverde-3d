@@ -74,10 +74,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
       <button data-ora="tramonto">Tramonto</button>
       <button data-ora="sera">Sera</button>
       <button id="qualita" aria-label="Qualità grafica">Qualità: alta</button>
+      <button id="vita" aria-pressed="true">Auto e pedoni: sì</button>
     </div>
   </div>
   <p id="aiuto"><span id="aiutoTast">Clic su <b>Entra</b>, poi mouse per guardare, <b>WASD</b> per muoversi, <b>Maiusc</b> per correre, <b>F</b> volo/a piedi, <b>Spazio/C</b> su/giù in volo, <b>Esc</b> per uscire.</span><span id="aiutoTouch">Joystick sinistro per muoversi, destro per guardare.</span></p>
-  <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi stimati da ortofoto AGEA 2019 e OSM. Piante dell'aiuola e alberi vicini: modelli <a href="https://polyhaven.com">Poly Haven</a> (CC0).</p>
+  <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi stimati da ortofoto AGEA 2019 e OSM. Piante dell'aiuola e alberi vicini: modelli <a href="https://polyhaven.com">Poly Haven</a> (CC0). Rose, gerani e vasi: <a href="https://sketchfab.com/3d-models/rose-flower-65df7c2d34ca47d4ae0c0e2b91850ee7">rose flower</a> di Makovetkyi Volodymyr, <a href="https://sketchfab.com/3d-models/geranium-game-asset-8dd8f987f9d64dc3a6f17d9e880d0563">Geranium</a> di wilsonghm99, <a href="https://sketchfab.com/3d-models/pelargonium-71204f97cdae44b695b2ce84eba0d014">Pelargonium</a> di Lassi Kaukonen, <a href="https://sketchfab.com/3d-models/pink-flowers-in-a-pot-agisoftnaturechallenge-f825f33dc75b466ab73264cc31088ebb">Pink flowers in a pot</a> di mparz (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modificati); cespugli Poly Haven (CC0).</p>
   </div>
 </div>
 <div id="mirino"></div>
@@ -62624,7 +62625,7 @@ return { SMAAPass };
 
 
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
-const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
+const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
 const MODELLO_PESO = 102150000;           // byte, solo per la barra se manca Content-Length
 const LAT = 37.579, LON = 15.125;         // Valverde (CT)
 
@@ -62707,8 +62708,29 @@ if (uDet > 0.5 && dFade > 0.01) {
   m.needsUpdate = true;
 }
 
+// ---------- bordi dei ritagli (ringhiere, foglie): il ritaglio netto pixel per pixel spezza le aste sottili in trattini.
+// Con la scena multicampione la trasparenza della texture diventa copertura dei campioni; senza campioni resta il ritaglio originale.
+const COPERTURA = {value: 0}, ritagliati = new Set();
+function bordoMorbido(m) {
+  if (!m || !(m.alphaTest > 0) || !m.map || ritagliati.has(m)) return;
+  ritagliati.add(m); m.alphaToCoverage = COPERTURA.value > 0;
+  const aste = /Ringhiere/.test(m.name), prec = m.onBeforeCompile, chiave = 'bordo|' + aste + prec.toString();      // aste: la trasparenza media da lontano; foglie: solo il bordo, la chioma resta piena
+  m.onBeforeCompile = (sh, r) => {
+    prec.call(m, sh, r); sh.uniforms.uCop = COPERTURA;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uCop;')
+      .replace('#include <alphatest_fragment>', `float cop = 1.0;
+if (uCop > 0.5) { vec2 tx = vMapUv*vec2(textureSize(map, 0)); float gr = max(length(dFdx(tx)), length(dFdy(tx)));
+  float netto = clamp((diffuseColor.a - alphaTest)/max(fwidth(diffuseColor.a), 1e-3) + 0.5, 0.0, 1.0);
+  cop = ${aste ? 'mix(netto, clamp(diffuseColor.a*1.15, 0.0, 1.0), smoothstep(0.6, 1.6, gr))' : 'netto'}; if (cop < 0.06) discard; }
+else if (diffuseColor.a < alphaTest) discard;`)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = cop;');
+  };
+  m.customProgramCacheKey = () => chiave; m.needsUpdate = true;
+}
+function copertura(si) { COPERTURA.value = si ? 1 : 0; ritagliati.forEach(m => { m.alphaToCoverage = si; }); }
+
 let bloom = null;   // alone notturno delle luci (passo HDR, solo qualità alta)
-let qualita = TOUCH ? 'bassa' : 'alta', composer = null, gtao = null, autoFatto = false, ridotta = false;   // ridotta: gradino automatico sotto 'bassa'
+let qualita = TOUCH ? 'bassa' : 'alta', composer = null, gtao = null, levigata = null, campioniAlta = 4, autoFatto = false, ridotta = false;   // ridotta: gradino automatico sotto 'bassa'
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc8d6e2, 80, 2200);
@@ -63176,6 +63198,7 @@ function materialeFoglie(nome) {
     vento_(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);');
   };
+  bordoMorbido(m);
   return m;
 }
 function sistemaMateriali(root) {
@@ -63186,6 +63209,7 @@ function sistemaMateriali(root) {
     const terreno = /Terreno/.test(nome), strade = /Strade/.test(nome);
     for (const m of mats) {
       if (m.name === 'Lanterne') materialiLanterne.add(m);
+      bordoMorbido(m);
       if (/_portico$/.test(m.name)) materialiIllum.add(m);
       if (m.name === 'Acqua_fontana') acquaRealistica(m);
       if (m.name === 'Getti_fontana' || m.name === 'Acqua_filo') { m.transparent = true; m.opacity = 1; m.depthWrite = false; m.side = THREE.DoubleSide; m.color.set(0xd6eef2); m.roughness = 0.04; m.metalness = 0; m.envMapIntensity = 2.6; }
@@ -63201,6 +63225,7 @@ function sistemaMateriali(root) {
     o.castShadow = !terreno && !strade;
     o.receiveShadow = true;
     const anim = animazione(mats[0] && mats[0].name);
+    if (mats[0] && /^(Ringhiere_ferro|Ferro_battuto|Ferro_chiaro|Ghisa_lampioni|Metallo_argento|Giardino_metallo_archetti|Acqua_filo)$/.test(mats[0].name)) fogliame.push(o);   // aste sottili: a mezza risoluzione l'occlusione le spezzava in trattini neri
     if (mats[0] && mats[0].name === 'Aranci_foglie_tex') { fogliame.push(o); return; }   // foglie: niente collisioni
     if (anim) { animaMesh(o, anim); return; }      // bandiere e acqua: niente collisioni
     if (!terreno && !strade) edifici.push(o);
@@ -63294,6 +63319,7 @@ try {
   onResize();
   $('entra').disabled = false;
   pronto = true;
+  fetch('piante.json').then(r => r.ok ? r.json() : null).then(j => j && creaPiante(j.piante)).catch(e => console.warn('piante non caricate', e));
   fetch('alberi.json').then(r => r.ok ? r.json() : null).then(j => { if (j && j.alberi && j.alberi.length) creaAlberi(j.alberi); }).catch(() => {});
 } catch (e) {
   stato.textContent = 'Errore nel caricamento del modello: ' + e.message;
@@ -63428,7 +63454,7 @@ async function alberiRealistici(REG, tr) {
     g.scene.traverse(o => {
       if (!o.isMesh) return;
       const mat = o.material.clone(); mat.side = THREE.DoubleSide; mat.envMapIntensity = 0.5;
-      if (mat.map && mat.name.includes('leaves')) { mat.alphaTest = 0.5; mat.transparent = false; }
+      if (mat.map && mat.name.includes('leaves')) { mat.alphaTest = 0.5; mat.transparent = false; bordoMorbido(mat); }
       const im = new THREE.InstancedMesh(o.geometry, mat, CAP[vi]);
       im.count = 0; im.frustumCulled = false; im.castShadow = qualita === 'alta'; im.receiveShadow = true;
       scene.add(im); parti.push(im); if (mat.name.includes('leaves')) fogliame.push(im);
@@ -63466,6 +63492,44 @@ async function alberiRealistici(REG, tr) {
 }
 
 
+// ---------- piante e fiori da modelli liberi (tools/prepara_piante.py, crediti in docs/CREDITI_MODELLI.md): istanze con due livelli di dettaglio.
+// piante.json viene dal generatore; vicino alla camera la versione fitta, piu' lontano quella leggera, oltre il raggio niente.
+let aggiornaPiante = () => {};
+async function creaPiante(elenco) {
+  const LIV = {rosa: 1, pelargonio: 1, garofanini: 1, arbusto: 1, geranio: 0}, gl = new GLTFLoader(), tipi = new Map();
+  for (const p of elenco) { const k = p[0] + '_' + p[1]; if (!tipi.has(k)) tipi.set(k, []); tipi.get(k).push({x: p[2], y: p[4], z: -p[3], h: p[5], r: p[6], t: 0.86 + 0.14*Math.abs(Math.sin(p[2]*7.3 + p[3]*3.1))}); }
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), C = new THREE.Color(), gruppi = [];
+  await Promise.all([...tipi].map(async ([k, L]) => {
+    const due = LIV[k.split('_')[0]], file = due ? ['v', 'l'] : ['v'];
+    const livelli = await Promise.all(file.map(async f => {
+      const parti = [], g = await gl.loadAsync(`natura/piante/${k}_${f}.glb`);
+      g.scene.traverse(o => {
+        if (!o.isMesh) return;
+        const m = o.material; m.side = THREE.DoubleSide; m.metalness = 0; m.roughness = 0.8; m.envMapIntensity = 0.5; if (m.map) m.map.anisotropy = 4;
+        bordoMorbido(m);
+        const im = new THREE.InstancedMesh(o.geometry, m, L.length); im.name = 'Piante_' + k + '_' + f; im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true;
+        im.setColorAt(0, C.set(0xffffff)); scene.add(im); parti.push(im); if (m.alphaTest > 0) fogliame.push(im);
+      });
+      return parti;
+    }));
+    gruppi.push({L, livelli, verde: k === 'arbusto_verde' ? new THREE.Color(0.62, 0.78, 0.50) : null});      // l'arbusto originale e' pallido
+  }));
+  aggiornaPiante = () => {
+    const alta = qualita === 'alta', vicino = alta ? 11 : 4, lontano = alta ? 110 : 45, c = camera.position;
+    for (const {L, livelli, verde} of gruppi) {
+      const n = livelli.map(() => 0);
+      for (const p of L) {
+        const d = Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z); if (d > lontano) continue;
+        const l = d < vicino || livelli.length < 2 ? 0 : 1, i = n[l]++;
+        M.compose(P.set(p.x, p.y, p.z), Q.setFromAxisAngle(Y, p.r), S.setScalar(p.h)); C.setScalar(p.t); if (verde) C.multiply(verde);
+        for (const im of livelli[l]) { im.setMatrixAt(i, M); im.setColorAt(i, C); }
+      }
+      livelli.forEach((parti, l) => parti.forEach(im => { im.count = n[l]; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }));
+    }
+  };
+  aggiornaPiante();
+}
+
 // ---------- alone (bloom) notturno: estrae le alte luci HDR, sfoca a 1/4 di risoluzione, somma
 const { Pass: PassBase, FullScreenQuad: FSQ } = __m_lib_addons_postprocessing_Pass_js;
 class BloomNotte extends PassBase {
@@ -63496,14 +63560,32 @@ class BloomNotte extends PassBase {
     this.q.material = this.mMix; r.setRenderTarget(this.renderToScreen ? null : write); this.q.render(r);
   }
 }
+// ---------- scena con bordi levigati: disegnata in un bersaglio multicampione (4 campioni per pixel) e poi ricopiata nella catena.
+// Solo la scena e' multicampione, i passaggi a tutto schermo no: cosi' il costo resta contenuto. `campioni` a 0 = disegno diretto, resta il solo SMAA.
+class ScenaLevigata extends PassBase {
+  constructor(w, h) {
+    super(); this.needsSwap = false; this.rt = null; this.campioni = 0; this.w = w; this.h = h;
+    this.m = new THREE.ShaderMaterial({uniforms: {t: {value: null}}, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D t; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb, 1.0); }'});
+    this.q = new FSQ(this.m);
+  }
+  imposta(n) { n = Math.min(n, renderer.capabilities.maxSamples || 0); if (n === this.campioni) return; this.campioni = n; if (this.rt) { this.rt.dispose(); this.rt = null; } }
+  setSize(w, h) { this.w = w; this.h = h; if (this.rt) this.rt.setSize(w, h); }
+  render(r, write, read) {
+    if (!this.campioni) { r.setRenderTarget(read); r.clear(); r.render(scene, camera); return; }
+    if (!this.rt) this.rt = new THREE.WebGLRenderTarget(this.w, this.h, {type: THREE.HalfFloatType, samples: this.campioni});
+    copertura(true); r.setRenderTarget(this.rt); r.clear(); r.render(scene, camera); copertura(false);      // solo qui: gli altri passaggi non hanno campioni
+    this.m.uniforms.t.value = this.rt.texture; r.setRenderTarget(read); this.q.render(r);
+  }
+}
 // ---------- post-processing e qualità
 function aggiornaBloom() { if (bloom) { bloom.enabled = notte > 0.05; bloom.strength = 0.55 + 0.6*notte; } }
 function creaComposer() {
   const w = innerWidth, h = innerHeight, pr = renderer.getPixelRatio();
-  // HDR half float senza MSAA (MSAA su half float è lentissimo su molte GPU): antialias con SMAA dopo l'OutputPass
+  // HDR half float; bordi: 4 campioni per pixel sulla sola scena, piu' SMAA dopo l'OutputPass. Se la GPU non regge i campioni si tolgono per primi (vedi ciclo)
   const rt = new THREE.WebGLRenderTarget(w*pr, h*pr, {type: THREE.HalfFloatType});
   composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
+  levigata = new ScenaLevigata(w*pr, h*pr); levigata.imposta(campioniAlta); composer.addPass(levigata);
   gtao = new GTAOPass(scene, camera, w*pr/2, h*pr/2);
   const sOrig = gtao.setSize.bind(gtao);
   gtao.setSize = (W, H) => sOrig(Math.ceil(W/2), Math.ceil(H/2));   // occlusione a metà risoluzione: costa ~1/4
@@ -63530,7 +63612,7 @@ function impostaQualita(q) {
   $('qualita').textContent = 'Qualità: ' + q;
   $('qualita').setAttribute('aria-pressed', alta ? 'true' : 'false');
 }
-$('qualita').onclick = () => { autoFatto = true; ridotta = false; impostaQualita(qualita === 'alta' ? 'bassa' : 'alta'); };
+$('qualita').onclick = () => { autoFatto = true; ridotta = false; campioniAlta = 4; if (levigata) levigata.imposta(4); impostaQualita(qualita === 'alta' ? 'bassa' : 'alta'); };
 
 // ---------- ombre: riquadro che segue la camera, agganciato ai texel (niente tremolio)
 const lightM = new THREE.Matrix4(), lightMi = new THREE.Matrix4(), cen = new THREE.Vector3(), fw = new THREE.Vector3();
@@ -63608,6 +63690,7 @@ for (const k of ['L', 'R']) {
 const ray = new THREE.Raycaster(); ray.far = 0.6;
 const dir = new THREE.Vector3(), avanti = new THREE.Vector3(), destra = new THREE.Vector3(), orig = new THREE.Vector3(), dOr = new THREE.Vector3();
 function bloccato(pos, d) {
+  if (vita.blocca(pos, d)) return true;
   for (const h of [0.5, 1.4]) {
     ray.set(orig.set(pos.x, pos.y - OCCHI + h, pos.z), d);
     if (ray.intersectObjects(edifici, false).length) return true;
@@ -63631,6 +63714,316 @@ function suoloCalpestabile(x, z) {
   const h = rayGiu.intersectObjects(percorribili, false);
   return h.length ? Math.max(q, h[0].point.y) : q;
 }
+// ---------- vita di paese: auto e passanti saltuari (utente 25/12/2026). Traffico e persone sono INVENTATI; i tracciati (percorsi.json, da
+// tools/genera_percorsi.py) seguono assi e sensi unici OSM, marciapiedi, strisce e pavimentazioni del modello. Modelli procedurali, senza marchi.
+const vita = (() => {
+  const g_ = new THREE.Group(); g_.name = 'Vita_di_paese'; scene.add(g_);
+  const AUTO = [], PED = [], strade = [], sentieri = [];
+  let attiva = true, pronta = false, tAuto = 6, tPed = 5, passati = {auto: 0, pedoni: 0};
+  const rnd = Math.random, tra = (a, b) => a + (b - a)*rnd(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+  const frus = new THREE.Frustum(), mPV = new THREE.Matrix4(), sfera = new THREE.Sphere();
+  const lin = c => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
+
+  // --- costruzione di superfici ad anelli: ogni anello e' una lista di K punti [x,y,z]; colori e pesi delle ossa per vertice
+  function Maglia() { return {p: [], c: [], b: [], w: [], i: []}; }
+  function anelli(m, R, col, peso, chiudi = [true, true]) {
+    const K = R[0].length, o = m.p.length/3, met = (r, k) => { for (const q of r) { m.p.push(...q); m.c.push(...col); const [a, wa, b, wb] = peso ? peso(q, k) : [0, 1, 0, 0]; m.b.push(a, b, 0, 0); m.w.push(wa, wb, 0, 0); } };
+    R.forEach(met);
+    for (let a = 0; a < R.length - 1; a++) for (let k = 0; k < K; k++) { const n = (k + 1) % K, A = o + a*K + k, B = o + a*K + n, C = A + K, D = B + K; m.i.push(A, C, B, B, C, D); }
+    [[0, 0], [R.length - 1, 1]].forEach(([a, f]) => { if (!chiudi[f]) return;
+      const c = [0, 1, 2].map(j => R[a].reduce((s, q) => s + q[j], 0)/K), n = m.p.length/3; met([c], a);
+      for (let k = 0; k < K; k++) { const A = o + a*K + k, B = o + a*K + (k + 1) % K; f ? m.i.push(A, n, B) : m.i.push(B, n, A); } });
+  }
+  const ell = (cx, cy, cz, rx, rz, K = 12) => Array.from({length: K}, (_, k) => { const a = k/K*Math.PI*2; return [cx + rx*Math.cos(a), cy, cz + rz*Math.sin(a)]; });
+  function ovulo(m, c, r, col, peso, K = 12, N = 8, da = 0, fino = 1) {
+    const R = []; for (let n = 0; n <= N; n++) { const t = Math.PI*(da + (fino - da)*n/N), s = Math.max(0.02, Math.sin(t)); R.push(ell(c[0], c[1] - Math.cos(t)*r[1], c[2], r[0]*s, r[2]*s, K)); }
+    anelli(m, R, col, peso);
+  }
+  function scatolina(m, c, d, col) { const R = [-1, 1].map(s => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => [c[0] + a*d[0], c[1] + s*d[1], c[2] + b*d[2]])); anelli(m, R, col, null); }
+  function geo(m, piatta) {
+    let g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(m.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(m.c, 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(m.b, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(m.w, 4));
+    g.setIndex(m.i); if (piatta) g = g.toNonIndexed(); g.computeVertexNormals(); return g;
+  }
+
+  // --- persona: 13 ossa, una sola mesh. x = lati, y = alto, z = avanti
+  const OSSA = [[-1, 0, .93, 0], [0, 0, 1.06, 0], [1, 0, 1.47, 0], [1, -.185, 1.40, 0], [1, .185, 1.40, 0], [3, -.215, 1.13, 0], [4, .215, 1.13, 0],
+    [0, -.088, .92, 0], [0, .088, .92, 0], [7, -.088, .50, 0], [8, .088, .50, 0], [9, -.088, .09, 0], [10, .088, .09, 0]];
+  function corpo(o) {
+    const m = Maglia(), f = o.donna ? 1 : 0, pel = lin(o.pelle), su = lin(o.sopra), gi = lin(o.sotto), ca = lin(o.capelli), sc = lin(o.scarpe);
+    const mix = (a, b, y0, y1) => q => { const t = smooth(y0, y1, q[1]); return [a, 1 - t, b, t]; };
+    for (const s of [-1, 1]) {
+      const l = s < 0 ? 0 : 1, x = s*.088, co = 7 + l, st = 9 + l, pi = 11 + l;
+      const peso = q => q[1] > .80 ? [co, .5 + .5*(1 - smooth(.80, .98, q[1])), 0, .5*smooth(.80, .98, q[1])] : q[1] > .28 ? mix(st, co, .43, .57)(q) : [st, 1, 0, 0];
+      const lg = f && o.gonna ? pel : gi, k = f && o.gonna ? .80 : 1;
+      anelli(m, [[.085, .046, .050, .000], [.12, .048, .052, -.002], [.30, .058*k, .062*k, -.010], [.40, .058*k, .060*k, -.006], [.50, .060*k, .062*k, .004], [.62, .068, .073, .004], [.76, .077, .086, 0], [.84, .074, .088, 0], [.92, .066, .080, 0], [.97, .05, .06, 0]]
+        .map(([y, rx, rz, z]) => ell(x, y, z, rx, rz)), lg, peso);
+      anelli(m, [[0, .040, .125, .055], [.022, .045, .134, .055], [.045, .044, .125, .048], [.075, .040, .085, .015], [.105, .038, .050, -.004]].map(([y, rx, rz, z]) => ell(x + s*.006, y, z, rx, rz)), sc, () => [pi, 1, 0, 0]);
+      // braccia
+      const ax = y => s*(.180 + (1.40 - Math.min(1.40, y))*.105), br = 3 + l, av = 5 + l;
+      anelli(m, [[.875, .032, .035], [.90, .035, .038], [1.02, .042, .045], [1.13, .046, .049], [1.25, .048, .053], [1.34, .049, .058], [1.39, .046, .055], [1.425, .036, .044], [1.445, .018, .024]]
+        .map(([y, rx, rz]) => ell(ax(y) - (y > 1.38 ? s*(y - 1.38)*.55 : 0), y, 0, rx, rz)), su, q => q[1] > 1.36 ? [br, .65, 1, .35] : mix(av, br, 1.07, 1.19)(q));
+      ovulo(m, [ax(.80), .815, .012], [.024, .082, .040], pel, () => [av, 1, 0, 0], 8, 6);
+    }
+    // busto con giacca, cappotto lungo o gonna
+    const lar = f ? .93 : 1, lung = o.lungo ? [[.50, .200, .165], [.62, .190, .155], [.74, .182, .148]] : [];
+    const T = [...lung, [.83, .180, .136], [.93, .174, .128], [1.03, .150*(f ? .93 : 1), .112], [1.14, .158, .114], [1.26, .176*lar, .122], [1.35, .188*lar, .116], [1.405, .176*lar, .098], [1.44, .128, .080], [1.462, .078, .070], [1.505, .064, .066], [1.507, .052, .054]];
+    anelli(m, T.map(([y, rx, rz]) => ell(0, y, y > 1.1 ? -.006 : 0, rx, rz, 18)), su, q => {
+      if (q[1] < .80) { const t = (.80 - q[1])/.30*.62; return [q[0] < 0 ? 7 : 8, Math.min(.6, t)*Math.min(1, Math.abs(q[0])/.09), 0, 1 - Math.min(.6, t)*Math.min(1, Math.abs(q[0])/.09)]; }
+      return mix(0, 1, .96, 1.12)(q); }, [false, true]);
+    if (o.gonna && !o.lungo) anelli(m, [[.47, .185, .150], [.62, .182, .145], [.78, .174, .134], [.90, .160, .120]].map(([y, rx, rz]) => ell(0, y, 0, rx, rz, 18)), gi, q => { const t = sat((.86 - q[1])/.4)*.6*Math.min(1, Math.abs(q[0])/.09); return [q[0] < 0 ? 7 : 8, t, 0, 1 - t]; }, [false, true]);
+    if (o.sciarpa) anelli(m, [[1.43, .092, .086], [1.46, .098, .094], [1.50, .084, .084], [1.515, .066, .068]].map(([y, rx, rz]) => ell(0, y, .004, rx, rz, 14)), lin(o.sciarpa), () => [1, 1, 0, 0]);
+    // collo e testa
+    const te = () => [2, 1, 0, 0];
+    anelli(m, [[1.44, .054, .056], [1.50, .050, .053], [1.555, .050, .055]].map(([y, rx, rz]) => ell(0, y, -.006, rx, rz)), pel, te);
+    anelli(m, [[1.522, .022, .026, .040], [1.535, .042, .050, .026], [1.56, .058, .070, .014], [1.60, .067, .083, .006], [1.645, .072, .090, 0], [1.69, .071, .089, -.004], [1.72, .062, .078, -.008], [1.745, .040, .050, -.010], [1.755, .012, .016, -.010]]
+      .map(([y, rx, rz, z]) => ell(0, y, z, rx, rz, 16)), pel, te);
+    anelli(m, [[1.590, .011, .012, .090], [1.605, .013, .016, .094], [1.625, .009, .012, .090], [1.648, .006, .006, .087]].map(([y, rx, rz, z]) => ell(0, y, z, rx, rz, 8)), pel, te);
+    const labbra = pel.map((v, i) => v*[.80, .55, .55][i]); ovulo(m, [0, 1.567, .078], [.021, .006, .009], labbra, te, 8, 4);
+    for (const s of [-1, 1]) {
+      ovulo(m, [s*.028, 1.640, .0795], [.0125, .0065, .008], [.75, .74, .72], te, 8, 4); ovulo(m, [s*.028, 1.640, .0850], [.0055, .0058, .0045], [.03, .02, .015], te, 8, 4);
+      ovulo(m, [s*.029, 1.659, .0820], [.017, .0035, .006], ca, te, 8, 4); ovulo(m, [s*.073, 1.630, -.004], [.009, .028, .018], pel, te, 8, 5);
+    }
+    if (o.calvo) anelli(m, [[1.60, .071, .060, -.034], [1.64, .076, .068, -.032], [1.675, .072, .066, -.034]].map(([y, rx, rz, z]) => ell(0, y, z, rx, rz, 16)), ca, te);
+    else anelli(m, [[1.585, .058, .036, -.056], [1.62, .076, .064, -.036], [1.665, .080, .082, -.020], [1.69, .080, .097, -.006], [1.725, .072, .090, -.008], [1.755, .052, .066, -.010], [1.772, .018, .024, -.012]].map(([y, rx, rz, z]) => ell(0, y, z, rx, rz, 16)), ca, te);
+    if (f) anelli(m, (o.lunghi ? [[1.36, .060, .020, -.105], [1.44, .080, .034, -.090]] : [[1.50, .060, .034, -.066]]).concat([[1.55, .084, .054, -.044], [1.62, .086, .064, -.034], [1.68, .080, .066, -.028]]).map(([y, rx, rz, z]) => ell(0, y, z, rx, rz, 16)), ca, te);
+    if (o.borsa) { const b = lin(o.borsa); const M0 = m.p.length; scatolina(m, [.245, .93, -.01], [.035, .10, .13], b); for (let i = m.b.length - (m.p.length - M0)/3*4; i < m.b.length; i += 4) m.b[i] = 0; }
+    return geo(m);
+  }
+  const FOGGE = [
+    {pelle: 0xc99a78, sopra: 0x27313f, sotto: 0x2f3a4c, capelli: 0x241a14, scarpe: 0x1c1a19, h: 1.76},
+    {donna: 1, pelle: 0xd6a888, sopra: 0x7a2f2c, sotto: 0x23242a, capelli: 0x3a2417, scarpe: 0x201816, lungo: 1, lunghi: 1, borsa: 0x3b2618, h: 1.64},
+    {pelle: 0xc08f6e, sopra: 0x5b5344, sotto: 0x3a3834, capelli: 0x9d9a95, scarpe: 0x2a211b, calvo: 1, sciarpa: 0x6b6f76, h: 1.69},
+    {donna: 1, pelle: 0xd2a182, sopra: 0x3f5a63, sotto: 0x2b3446, capelli: 0x5c3a22, scarpe: 0xb9b4aa, sciarpa: 0xc9b48a, h: 1.67},
+    {pelle: 0xcb9c7c, sopra: 0x4a5a3c, sotto: 0x6a5c48, capelli: 0x1d1612, scarpe: 0x5a4434, h: 1.80},
+    {donna: 1, pelle: 0xcf9f82, sopra: 0x2a2a30, sotto: 0x4a3f4c, capelli: 0x8d8880, scarpe: 0x1e1a1a, gonna: 1, borsa: 0x20201f, h: 1.58},
+    {pelle: 0xbf8e6c, sopra: 0x8c8f94, sotto: 0x1f2530, capelli: 0x2b1e16, scarpe: 0xd0cec8, h: 1.73},
+    {donna: 1, pelle: 0xd8ac8e, sopra: 0xb59b78, sotto: 0x35363c, capelli: 0x2a1b13, scarpe: 0x2b211c, lungo: 1, h: 1.70}];
+  let matPed = null;
+  function creaPedone(o) {
+    matPed ||= new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.86, envMapIntensity: 0.45});
+    const os = OSSA.map(() => new THREE.Bone());
+    OSSA.forEach(([p, x, y, z], i) => { const q = p < 0 ? [0, 0, 0, 0] : OSSA[p]; os[i].position.set(x - q[1], y - q[2], z - q[3]); if (p >= 0) os[p].add(os[i]); });
+    const me = new THREE.SkinnedMesh(corpo(o), matPed); me.add(os[0]); me.updateMatrixWorld(true); me.bind(new THREE.Skeleton(os));
+    me.castShadow = me.receiveShadow = true; me.name = 'Pedone'; me.computeBoundingSphere(); me.boundingSphere.radius *= 1.15;
+    const gr = new THREE.Group(); gr.add(me); gr.scale.setScalar(o.h/1.755); gr.visible = false; g_.add(gr);
+    return {tipo: 'ped', gr, os, h: o.h, vivo: false, pos: gr.position, dir: new THREE.Vector3(0, 0, 1), fut: new THREE.Vector3(), v: 0, fase: 0};
+  }
+  function posa(p, dt) {
+    const k = Math.min(1.15, p.v/1.25), A = .40*k, o = p.os, sc = p.h/1.755;
+    p.fase += p.v*dt/sc*(2*Math.PI/1.50); let giu = 1;
+    for (const s of [0, 1]) {
+      const f = p.fase + s*Math.PI, volo_ = Math.max(0, -Math.sin(f)), an = A*Math.cos(f) + .03*k, gin = .07 + k*(1.02*Math.pow(volo_, 1.4) + .10*Math.max(0, Math.sin(f)));
+      o[7 + s].rotation.x = -an - gin*.42; o[9 + s].rotation.x = gin; o[11 + s].rotation.x = -(gin*.58 - an)*.8 + k*.30*Math.max(0, Math.cos(f + 2.4));
+      const sceso = .42*Math.cos(an + gin*.42) + .41*Math.cos(gin*.58 - an); if (volo_ < .05) giu = Math.min(giu, sceso/.83);
+      o[3 + s].rotation.x = A*.85*Math.cos(f) + .02; o[3 + s].rotation.z = (s ? 1 : -1)*.05; o[5 + s].rotation.x = -.16 - .30*k*(.5 - .5*Math.cos(f));
+    }
+    o[0].position.y = .93 - .83*(1 - giu) - .004; o[0].rotation.y = .09*k*Math.cos(p.fase); o[1].rotation.y = -.17*k*Math.cos(p.fase); o[1].rotation.x = .035*k;
+    o[2].rotation.y = p.v < .2 ? .55*Math.sin(p.eta*.55 + p.seme) : .10*Math.sin(p.eta*.4 + p.seme); o[2].rotation.x = p.v < .2 ? .10*Math.sin(p.eta*.31) : 0;
+  }
+
+  // --- automobile: scocca per sezioni con passaruota veri, abitacolo vetrato con montanti. z = avanti
+  const tab = (T, u) => { let i = 0; while (i < T.length - 2 && u > T[i + 1][0]) i++; const [a, x] = T[i], [b, y] = T[i + 1]; return lerp(x, y, smooth(a, b, u)); };
+  const FORME = {
+    berlina2v: {L: 4.02, W: .865, H: 1.45, r: .315, ax: [-1.24, 1.27], alto: [[-1, .60], [-.965, .90], [-.90, .97], [-.4, .955], [.35, .93], [.50, .92], [.80, .82], [.93, .72], [.985, .60], [1, .50]], cab: [-1.88, 1.02, -1.42, .22], b: -.12},
+    citta: {L: 3.60, W: .815, H: 1.50, r: .29, ax: [-1.13, 1.18], alto: [[-1, .60], [-.97, .92], [-.92, .98], [-.4, .965], [.4, .95], [.56, .94], [.84, .84], [.95, .73], [.99, .60], [1, .50]], cab: [-1.70, 1.06, -1.38, .30], b: -.16},
+    furgoncino: {L: 4.25, W: .90, H: 1.80, r: .32, ax: [-1.30, 1.36], alto: [[-1, .60], [-.985, .95], [-.95, 1.02], [-.4, 1.02], [.4, 1.0], [.58, .98], [.84, .88], [.95, .76], [.99, .62], [1, .50]], cab: [-2.07, 1.30, -1.98, .62], b: .10, cieco: 1}};
+  const forme = {};
+  function formaAuto(n) {
+    if (forme[n]) return forme[n];
+    const f = FORME[n], sc = Maglia(), sv = Maglia(), ve = Maglia(), fa = Maglia(), st = Maglia(), bi = [1, 1, 1], ne = [.018, .018, .02], hl = f.L/2;
+    const mezza = u => f.W*(1 - .20*Math.pow(Math.abs(u), 7) - .03*Math.pow(Math.abs(u), 2)), alto = u => tab(f.alto, u);
+    const sotto = z => { let y = lerp(.20, .27, Math.pow(Math.abs(z/hl), 4)); for (const a of f.ax) { const R = f.r + .055, d = z - a; if (Math.abs(d) < R) y = Math.max(y, f.r + Math.sqrt(R*R - d*d)); } return y; };
+    const PR = [[.0, .955], [.14, .985], [.42, 1.0], [.68, .992], [.86, .965], [.955, .915], [1.0, .82], [1.018, .5], [1.024, 0]];
+    const sez = z => { const u = z/hl, w = mezza(u), a = alto(u), b = Math.min(sotto(z), a - .05), d = PR.map(([t, k]) => [w*k, b + (a - b)*t, z]); return d.concat(d.slice(0, -1).reverse().map(([x, y, q]) => [-x, y, q])); };
+    const Z = new Set([-hl, hl]); for (let i = 1; i < 60; i++) Z.add(-hl + f.L*i/60); for (const s of [-1, 1]) for (const d of [.012, .03, .06]) Z.add(s*(hl - d));
+    for (const a of f.ax) { const R = f.r + .055; for (let i = 0; i <= 16; i++) Z.add(a - R*Math.cos(Math.PI*i/16)); Z.add(a - R - .004); Z.add(a + R + .004); }
+    const zz = [...Z].sort((a, b) => a - b).filter((v, i, A) => !i || v - A[i - 1] > .0015);
+    { const R = zz.map(sez), K = R[0].length, o = sc.p.length/3;       // striscia aperta sotto
+      R.forEach(r => r.forEach(q => { sc.p.push(...q); sc.c.push(...bi); sc.b.push(0, 0, 0, 0); sc.w.push(1, 0, 0, 0); }));
+      for (let a = 0; a < R.length - 1; a++) for (let k = 0; k < K - 1; k++) { const A = o + a*K + k, B = A + 1, C = A + K, D = C + 1; sc.i.push(A, B, C, B, D, C); }
+      for (const [a, s] of [[0, 1], [R.length - 1, -1]]) { const n = sc.p.length/3; R[a].forEach(q => { sc.p.push(...q); sc.c.push(...bi); sc.b.push(0, 0, 0, 0); sc.w.push(1, 0, 0, 0); });
+        for (let k = 1; k < K - 1; k++) s > 0 ? sc.i.push(n, n + k + 1, n + k) : sc.i.push(n, n + k, n + k + 1); } }
+    scatolina(sv, [0, .38, 0], [f.W*.70, .16, hl*.80], ne);                                    // fondo e interno dei passaruota
+    // abitacolo: pianta a rettangolo raccordato, inclinata verso l'alto
+    const [r0, a0, r1, a1] = f.cab, sp = (v, e) => Math.sign(v)*Math.pow(Math.abs(v), e), by = .93;
+    const cab = (an, v, k = 1) => { const zr = lerp(r0, r1, v), za = lerp(a0, a1, Math.pow(v, .92)), c = (zr + za)/2, h = (za - zr)/2, w = f.W*lerp(.905, f.cieco ? .80 : .70, Math.pow(v, 1.25)); return [w*k*sp(Math.cos(an), .30), lerp(by, f.H - .055, v), c + h*k*sp(Math.sin(an), .30)]; };
+    const ang = s => Math.asin(Math.sign(s)*Math.pow(Math.abs(s), 1/.30)), GIRO = [];         // punti fitti sugli spigoli e lungo i fianchi
+    for (const q of [.35, .5, .62, .70, .78].map(ang).concat([.55, .65, .7854, .92, 1.02, 1.12, 1.25, 1.4])) GIRO.push(q, Math.PI - q, Math.PI + q, 2*Math.PI - q);
+    GIRO.push(0, Math.PI/2, Math.PI, 1.5*Math.PI); GIRO.sort((a, b) => a - b);
+    const giro = (v, k) => GIRO.map(a => cab(a, v, k));
+    anelli(ve, [0, .25, .5, .75, .97].map(v => giro(v, 1)), [.02, .026, .03], null, [false, false]);
+    anelli(sc, [giro(.90, 1.004), giro(.97, .998), giro(1, .965), giro(1, .88).map(([x, y, z]) => [x, y + .030, z]), giro(1, .5).map(([x, y, z]) => [x, y + .052, z])], bi, null, [false, true]);
+    const fascia = (Q, k = 1.008) => { const N = 8, n = Q.length, o = sc.p.length/3; for (let i = 0; i <= N; i++) for (const q of Q) { sc.p.push(...cab(q, i/N*.96, k)); sc.c.push(...bi); sc.b.push(0, 0, 0, 0); sc.w.push(1, 0, 0, 0); }
+      for (let i = 0; i < N; i++) for (let j = 0; j < n - 1; j++) { const A = o + i*n + j; sc.i.push(A, A + n, A + 1, A + 1, A + n, A + n + 1); } };
+    const tra_ = (a, b, n) => Array.from({length: n + 1}, (_, i) => a + (b - a)*i/n);
+    for (const d of [0, 1]) { const F = Q => fascia(d ? Q.map(a => Math.PI - a).reverse() : Q);
+      F(tra_(.60, .96, 4)); F(tra_(-1.10, -.45, 6).concat(f.cieco ? tra_(-.78, f.b, 6).map(ang) : [])); if (!f.cieco) F(tra_(f.b, f.b + .06, 2).map(ang)); }
+    // fari, fanali, mascherina, targhe, paraurti, specchi, maniglie, giunti delle porte
+    const lato = (z, t) => { const s = sez(z), k = PR.findIndex(([q]) => q >= t); return s[Math.max(0, k)]; };
+    for (const s of [-1, 1]) {
+      const zf = hl*.945, zb = -hl*.955; ovulo(fa, [s*mezza(.94)*.74, .665, zf - .02], [.155, .062, .10], [1, 1, 1], null, 14, 8); ovulo(st, [s*mezza(.95)*.86, .80, zb + .03], [.085, .13, .085], [1, 1, 1], null, 12, 8);
+      ovulo(sc, [s*(f.W + .085), .985, a0 - .42], [.085, .062, .045], bi, null, 12, 6); scatolina(sv, [s*(f.W + .01), .955, a0 - .42], [.05, .012, .02], ne);
+      for (const zg of f.cieco ? [.95, -.02] : [.98, f.b + .02, -.93]) for (let i = 0; i < 6; i++) { const t0 = .10 + i*.13, t1 = t0 + .13, P = t => { const w = mezza(zg/hl), a = alto(zg/hl), b = sotto(zg); let k = 0; while (k < PR.length - 2 && PR[k + 1][0] < t) k++; const q = (t - PR[k][0])/(PR[k + 1][0] - PR[k][0]); return [w*lerp(PR[k][1], PR[k + 1][1], q) + .006, b + (a - b)*t]; };
+        const [x0, y0] = P(t0), [x1, y1] = P(t1), o = sv.p.length/3; for (const [x, y, z] of [[x0, y0, zg - .005], [x0, y0, zg + .005], [x1, y1, zg + .005], [x1, y1, zg - .005]]) { sv.p.push(s*x, y, z); sv.c.push(...ne); sv.b.push(0, 0, 0, 0); sv.w.push(1, 0, 0, 0); }
+        s > 0 ? sv.i.push(o, o + 2, o + 1, o, o + 3, o + 2) : sv.i.push(o, o + 1, o + 2, o, o + 2, o + 3); }
+      for (const zm of f.cieco ? [.14] : [f.b + .16, -.78]) ovulo(sc, [s*(mezza(zm/hl)*.995), .80, zm], [.018, .014, .075], bi, null, 8, 4);
+    }
+    scatolina(sv, [0, .40, hl - .035], [f.W*.56, .075, .045], ne); scatolina(sv, [0, .60, hl - .045], [f.W*.34, .028, .045], ne); scatolina(sv, [0, .33, -hl + .035], [f.W*.60, .07, .045], ne);
+    scatolina(sv, [0, .40, hl + .008], [.26, .055, .008], [.62, .62, .60]); scatolina(sv, [0, .62, -hl - .004], [.26, .055, .012], [.62, .62, .60]);
+    // assale: due ruote con pneumatico, cerchio a razze
+    const wh = Maglia();
+    for (const s of [-1, 1]) {
+      const x0 = f.W - .20, x1 = f.W - .012, cer = (x, r, K = 28) => Array.from({length: K}, (_, k) => { const a = -s*k/K*Math.PI*2; return [s*x, r*Math.cos(a), r*Math.sin(a)]; });
+      anelli(wh, [cer(x0, f.r*.6), cer(x0, f.r*.94), cer(x0 + .02, f.r), cer(x1 - .025, f.r), cer(x1, f.r*.95), cer(x1, f.r*.70), cer(x1 - .03, f.r*.67)], [.022, .022, .024], null, [true, true]);
+      anelli(wh, [cer(x1 - .012, f.r*.70), cer(x1 + .001, f.r*.69), cer(x1 + .001, f.r*.63), cer(x1 - .02, f.r*.62)], [.42, .43, .45], null, [false, false]);
+      ovulo(wh, [s*(x1 - .012), 0, 0], [.018, f.r*.17, f.r*.17], [.42, .43, .45], null, 10, 6);
+      for (let k = 0; k < 5; k++) { const a = k/5*Math.PI*2, o = wh.p.length/3, c = Math.cos(a), q = Math.sin(a), x = s*(x1 - .006); for (const [r, w] of [[.10, .032], [.10, -.032], [.66, -.020], [.66, .020]]) { wh.p.push(x, f.r*r*c - w*q, f.r*r*q + w*c); wh.c.push(.42, .43, .45); wh.b.push(0, 0, 0, 0); wh.w.push(1, 0, 0, 0); } s > 0 ? wh.i.push(o, o + 1, o + 2, o, o + 2, o + 3) : wh.i.push(o, o + 2, o + 1, o, o + 3, o + 2); }
+    }
+    return forme[n] = {f, sc: geo(sc), sv: geo(sv, true), ve: geo(ve), fa: geo(fa), st: geo(st), wh: geo(wh, true)};
+  }
+  let mAuto = null;
+  function materialiAuto() {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), q = x.createRadialGradient(32, 42, 2, 32, 32, 31); q.addColorStop(0, '#fff'); q.addColorStop(.45, '#777'); q.addColorStop(1, '#000'); x.fillStyle = q; x.fillRect(0, 0, 64, 64);
+    return {sv: new THREE.MeshStandardMaterial({vertexColors: true, roughness: .7, envMapIntensity: .5}), ve: new THREE.MeshStandardMaterial({vertexColors: true, roughness: .06, metalness: .1, envMapIntensity: 1.6}),
+      fa: new THREE.MeshStandardMaterial({color: 0x9aa3aa, roughness: .08, emissive: 0xfff0d0, emissiveIntensity: 0, envMapIntensity: 1.3}), st: new THREE.MeshStandardMaterial({color: 0x7a0c0a, roughness: .2, emissive: 0xff1a0c, emissiveIntensity: 0}),
+      wh: new THREE.MeshStandardMaterial({vertexColors: true, roughness: .55, metalness: .25, envMapIntensity: .8, side: THREE.DoubleSide}),
+      luce: new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(c), color: 0xffe2b0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4})};
+  }
+  function creaAuto(n, col) {
+    mAuto ||= materialiAuto(); const F = formaAuto(n), f = F.f, gr = new THREE.Group(), ruote = [];
+    const ver = new THREE.MeshPhysicalMaterial({color: col, vertexColors: true, roughness: .42, metalness: .25, clearcoat: .8, clearcoatRoughness: .08, envMapIntensity: .8});
+    const met = (g, m, omb = true) => { const o = new THREE.Mesh(g, m); o.castShadow = omb; o.receiveShadow = true; gr.add(o); return o; };
+    met(F.sc, ver); met(F.sv, mAuto.sv); met(F.ve, mAuto.ve); met(F.fa, mAuto.fa, false);
+    const stop = mAuto.st.clone(); met(F.st, stop, false);
+    for (const a of f.ax) { const o = met(F.wh, mAuto.wh); o.position.set(0, f.r, a); ruote.push(o); }
+    const l = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 9).rotateX(-Math.PI/2), mAuto.luce); l.position.set(0, .07, f.L/2 + 4.3); gr.add(l); fogliame.push(l);
+    gr.visible = false; gr.rotation.order = 'YXZ'; gr.name = 'Auto'; g_.add(gr);
+    return {tipo: 'auto', gr, ruote, stop, L: f.L, r: f.r, passo: f.ax, vivo: false, pos: gr.position, dir: new THREE.Vector3(0, 0, 1), v: 0};
+  }
+
+  // --- percorsi
+  function percorso(o) {
+    const P = o.p, n = P.length, s = new Float32Array(n), vm = new Float32Array(n);
+    for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+    for (let i = 0; i < n; i++) {      // velocita' in curva: accelerazione laterale 1,6 m/s2
+      const a = P[Math.max(0, i - 2)], b = P[i], c = P[Math.min(n - 1, i + 2)], h1 = Math.atan2(b[1] - a[1], b[0] - a[0]), h2 = Math.atan2(c[1] - b[1], c[0] - b[0]);
+      let d = Math.abs(h2 - h1); if (d > Math.PI) d = 2*Math.PI - d; const k = d/Math.max(.5, (s[Math.min(n - 1, i + 2)] - s[Math.max(0, i - 2)])/2); vm[i] = Math.min(30, Math.sqrt(1.6/Math.max(1e-4, k))); }
+    return {nome: o.nome, P, s, vm, lung: s[n - 1]};
+  }
+  function su(per, s, out) {     // posizione a distanza s; restituisce indice
+    const S = per.s, n = S.length; s = Math.min(per.lung, Math.max(0, s)); let i = Math.min(n - 2, Math.max(0, Math.floor(s/per.lung*(n - 1)))); while (i > 0 && S[i] > s) i--; while (i < n - 2 && S[i + 1] < s) i++;
+    const t = (s - S[i])/Math.max(1e-6, S[i + 1] - S[i]), a = per.P[i], b = per.P[i + 1]; out.set(lerp(a[0], b[0], t), lerp(a[2], b[2], t), -lerp(a[1], b[1], t)); return i;
+  }
+  const inVista = (p, dMax) => p.distanceTo(camera.position) < dMax && (sfera.set(v2.copy(p).setY(p.y + 1), 2.6), frus.intersectsSphere(sfera));
+  const attivita = () => ora < 7 ? .35 : ora < 8.5 ? .7 : ora < 20 ? 1 : .5;
+  const max = () => qualita === 'alta' ? {auto: 3, ped: 7} : {auto: 2, ped: 4};
+  const aPiedi = () => !volo;
+
+  function parteAuto(frazione) {
+    const lib = AUTO.filter(a => !a.vivo); if (!lib.length) return false;
+    const per = strade[Math.floor(rnd()*strade.length)], a = lib[Math.floor(rnd()*lib.length)], s = frazione == null ? a.L : per.lung*frazione;
+    su(per, s, v1); if (frazione == null && inVista(v1, 140)) return false;
+    for (const b of AUTO) if (b.vivo && b.pos.distanceTo(v1) < 14) return false;
+    Object.assign(a, {vivo: true, per, s, v: 6, vmax: tra(7, 9.5), ferma: 0, frena: 0}); a.gr.visible = true; passati.auto++; muoviAuto(a, 0); return true;
+  }
+  function parteePed(frazione) {
+    const lib = PED.filter(a => !a.vivo); if (!lib.length) return false;
+    const per = sentieri[Math.floor(rnd()*sentieri.length)], verso = rnd() < .5 ? 1 : -1, coppia = lib.length > 2 && rnd() < .28, vmax = tra(1.0, 1.4);
+    const s = frazione == null ? (verso > 0 ? 0 : per.lung) : per.lung*frazione; const i = su(per, s, v1);
+    if (frazione == null ? inVista(v1, 75) : per.P[i][3] > 0) return false;
+    let capo = null;
+    for (let k = 0; k < (coppia ? 2 : 1); k++) {
+      const p = lib.splice(Math.floor(rnd()*lib.length), 1)[0]; let sosta = null;
+      if (!coppia && rnd() < .4) { const q = per.lung*tra(.3, .7), j = su(per, q, v1); if (!per.P[j][3] && per.P[j][4] > .9) sosta = q; }
+      Object.assign(p, {vivo: true, per, verso, s, v: vmax, vmax, fase: capo ? capo.fase + .4 : rnd()*6, seme: rnd()*9, eta: rnd()*20, lat: coppia ? (k ? -.36 : .36) : tra(.08, .30), latA: 0, sosta, tSosta: tra(4, 9), attesa: 0, capo, dietro: .05, blocco: 0});
+      capo ||= p; p.gr.visible = true; passati.pedoni++; muoviPed(p, 0);
+    }
+    return true;
+  }
+  const via = m => { m.vivo = false; m.gr.visible = false; };
+
+  function muoviAuto(a, dt) {
+    let vt = a.vmax, libero = 99; const muso = a.s + a.L/2;
+    for (let k = 0, m = 0; k <= 12; k++) { m = muso + k*1.5; if (m > a.per.lung) break; const i = su(a.per, m, v1), vc = a.per.vm[i]; vt = Math.min(vt, Math.sqrt(vc*vc + 2*1.8*k*1.5)); }
+    const vicini = [];
+    for (const b of AUTO) if (b.vivo && b !== a && b.pos.distanceTo(a.pos) < 32) for (const t of [-.38, 0, .38]) vicini.push([b.pos.x + b.dir.x*b.L*t, b.pos.z + b.dir.z*b.L*t, b.dir.x*a.dir.x + b.dir.z*a.dir.z < -.3 ? 1.3 : 1.55]);
+    for (const p of PED) if (p.vivo && p.pos.distanceTo(a.pos) < 28) { const r = a.ferma > 5 ? (p.v < .1 ? .98 : 1.1) : 1.35; vicini.push([p.pos.x, p.pos.z, r], [p.pos.x + p.dir.x*p.v*1.1, p.pos.z + p.dir.z*p.v*1.1, r]); if ((p.attesa > 0 && p.attesa < 9) || (p.corsia && a.ferma < 6)) vicini.push([p.fut.x, p.fut.z, 1.3]); }
+    if (aPiedi() && camera.position.distanceTo(a.pos) < 28) vicini.push([camera.position.x, camera.position.z, 1.45]);
+    if (vicini.length) for (let k = 0; k <= 22 && libero > 90; k++) { const m = muso + k*.9; if (m > a.per.lung) break; su(a.per, m, v1); for (const [x, z, r] of vicini) if ((x - v1.x)**2 + (z - v1.z)**2 < r*r) { libero = k*.9; break; } }
+    if (libero < 90) vt = Math.min(vt, Math.sqrt(2*2.6*Math.max(0, libero - 1.6)));
+    const acc = vt > a.v ? 1.6 : libero < 6 ? -7 : -3.2, v0 = a.v; a.v = acc > 0 ? Math.min(vt, a.v + acc*dt) : Math.max(vt, a.v + acc*dt); if (a.v < .05 && vt < .3) a.v = 0;
+    a.ferma = a.v < .4 ? a.ferma + dt : 0; a.frena = dt ? lerp(a.frena, (v0 - a.v)/dt > .8 || a.v < .3 ? 1 : 0, Math.min(1, dt*10)) : 0;
+    a.s += a.v*dt;
+    if (a.s > a.per.lung - a.L) return via(a);
+    su(a.per, a.s + a.passo[0], v1); su(a.per, a.s + a.passo[1], v2);              // assi posteriore e anteriore sul tracciato: imbardata e beccheggio reali
+    a.dir.subVectors(v2, v1); const pit = Math.atan2(a.dir.y, Math.hypot(a.dir.x, a.dir.z)); a.dir.y = 0; a.dir.normalize();
+    const t = -a.passo[0]/(a.passo[1] - a.passo[0]); a.pos.lerpVectors(v1, v2, t); a.gr.rotation.set(-pit, Math.atan2(a.dir.x, a.dir.z), 0);
+    for (const r of a.ruote) r.rotation.x += a.v*dt/a.r;
+    a.stop.emissiveIntensity = 2.2*a.frena + 1.1*fattoreLanterne;
+  }
+  function muoviPed(p, dt) {
+    p.eta += dt; let vt = p.vmax; const per = p.per, c = p.capo;
+    if (c && c.vivo && c.per === per) { p.verso = c.verso; vt = Math.max(0, c.v + ((c.s - p.s)*p.verso - p.dietro)*1.2); }
+    else {
+      const i = su(per, p.s, v1), j = su(per, p.s + p.verso*1.1, v2), l = su(per, p.s + p.verso*3.0, p.fut);
+      p.corsia = per.P[i][3] > 0;
+      if (!per.P[i][3] && per.P[j][3]) {      // al bordo della carreggiata: si passa solo se nessuna auto in arrivo e' vicina e in movimento
+        let rischio = false; for (const a of AUTO) if (a.vivo && a.v > 1) { const dx = p.fut.x - a.pos.x, dz = p.fut.z - a.pos.z, d = Math.hypot(dx, dz); if (d < 24 && dx*a.dir.x + dz*a.dir.z > -1 && Math.abs(dx*a.dir.z - dz*a.dir.x) < 6) rischio = true; }
+        if (rischio) { vt = 0; p.attesa += dt; } else p.attesa = 0;
+      } else p.attesa = 0;
+      if (p.sosta != null && (p.s - p.sosta)*p.verso > 0) { if (p.tSosta > 0) { p.tSosta -= dt; vt = 0; } else p.sosta = null; }
+      if (aPiedi()) { const dx = camera.position.x - p.pos.x, dz = camera.position.z - p.pos.z, d = Math.hypot(dx, dz); if (d < 1.25 && dx*p.dir.x + dz*p.dir.z > .3*d && p.blocco < 2.5) { vt = 0; p.blocco += dt; } else if (d > 2) p.blocco = 0; }
+    }
+    for (const a of AUTO) if (a.vivo) { const dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z; if (dx*dx + dz*dz < 16 && dx*p.dir.x + dz*p.dir.z > 0) { const lx = Math.abs((p.pos.x + p.dir.x*1.0 - a.pos.x)*a.dir.z - (p.pos.z + p.dir.z*1.0 - a.pos.z)*a.dir.x), ly = Math.abs((p.pos.x + p.dir.x - a.pos.x)*a.dir.x + (p.pos.z + p.dir.z - a.pos.z)*a.dir.z); if (lx < 1.15 && ly < a.L/2 + .3) { vt = 0; if (!p.capo && a.v < .1 && p.v < .1 && (p.stallo = (p.stallo || 0) + dt) > 3) { p.verso *= -1; p.stallo = 0; } } } }      // auto ferma sul cammino: torna indietro
+    p.v += Math.max(-3*dt, Math.min(2*dt, vt - p.v)); p.s += p.v*p.verso*dt;
+    if (p.s <= 0 || p.s >= per.lung) {
+      if ((p.s <= 0) === (p.verso < 0)) { if (c && c.vivo) { p.s = Math.min(per.lung, Math.max(0, p.s)); } else if (inVista(p.pos, 75)) p.verso *= -1; else { via(p); for (const q of PED) if (q.capo === p && q.vivo) via(q); return; } }
+      p.s = Math.min(per.lung, Math.max(0, p.s));
+    }
+    const i = su(per, p.s, v1), largo = Math.max(0, per.P[i][4] - .36); su(per, p.s + p.verso*.7, v2); v2.sub(v1); v2.y = 0;
+    if (v2.lengthSq() < 1e-4) v2.copy(p.dir); v2.normalize(); p.dir.lerp(v2, dt ? Math.min(1, dt*6) : 1).normalize();
+    let lt = Math.sign(p.lat)*Math.min(Math.abs(p.lat), largo); if (p.blocco >= 2.5) lt = Math.min(.7, largo);
+    for (const a of AUTO) if (a.vivo && a.v > .3) { const dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, l = dx*a.dir.x + dz*a.dir.z, t = dx*a.dir.z - dz*a.dir.x;      // si scosta dall'auto che passa accanto
+      if (l > -a.L/2 && l < 10 && Math.abs(t) < 1.7) lt = Math.sign(t*(-p.dir.z*a.dir.z - p.dir.x*a.dir.x))*Math.min(.6, largo); }
+    p.latA = dt ? lerp(p.latA, lt, Math.min(1, dt*2)) : lt; p.dietro = c ? .05 + .85*(1 - Math.min(1, largo/.36)) : 0;
+    p.pos.set(v1.x - p.dir.z*p.latA, v1.y, v1.z + p.dir.x*p.latA); p.gr.rotation.y = Math.atan2(p.dir.x, p.dir.z);
+    if (dt === 0 || p.pos.distanceToSquared(camera.position) < 90*90) posa(p, dt);
+  }
+  function passo(dt) {
+    const m = max(), at = attivita(), nA = AUTO.filter(a => a.vivo).length, nP = PED.filter(a => a.vivo).length;
+    tAuto -= dt; if (tAuto <= 0) tAuto = nA < m.auto && parteAuto() ? tra(9, 24)/at : 1.5;
+    tPed -= dt; if (tPed <= 0) tPed = nP < m.ped*(at < .6 ? .5 : 1) && parteePed() ? tra(6, 18)/at : 1.5;
+    for (const a of AUTO) if (a.vivo) muoviAuto(a, dt);
+    for (const p of PED) if (p.vivo && !p.capo) muoviPed(p, dt);
+    for (const p of PED) if (p.vivo && p.capo) { if (!p.capo.vivo) p.capo = null; muoviPed(p, dt); }
+  }
+  function vista() { camera.updateMatrixWorld(); frus.setFromProjectionMatrix(mPV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
+  return {
+    crea(dati) {
+      dati.auto.forEach(o => strade.push(percorso(o))); dati.pedoni.forEach(o => sentieri.push(percorso(o)));
+      for (const [n, c] of [['berlina2v', 0xb9bcc0], ['citta', 0xc4c3bd], ['berlina2v', 0x1d2f4c], ['citta', 0x8f1712], ['furgoncino', 0xc8c9c8], ['berlina2v', 0x2a2c2f]]) AUTO.push(creaAuto(n, c));
+      FOGGE.forEach(o => PED.push(creaPedone(o))); pronta = true; vista();
+      for (let k = 0; k < 40 && AUTO.filter(a => a.vivo).length < 1; k++) parteAuto(tra(.15, .5));
+      for (let k = 0; k < 40 && PED.filter(a => a.vivo).length < Math.min(4, max().ped); k++) parteePed(tra(.2, .8));
+    },
+    aggiorna(dt) { if (!pronta || !attiva) return; vista(); mAuto.fa.emissiveIntensity = 6*fattoreLanterne; mAuto.luce.opacity = .30*fattoreLanterne; mAuto.luce.visible = fattoreLanterne > .02; passo(dt); },
+    avanza(sec) { vista(); for (let t = 0; t < sec; t += .05) passo(.05); },
+    imposta(v) { attiva = v; g_.visible = v; const b = $('vita'); if (b) { b.textContent = 'Auto e pedoni: ' + (v ? 'sì' : 'no'); b.setAttribute('aria-pressed', v ? 'true' : 'false'); } },
+    get attiva() { return attiva; },
+    // il visitatore non attraversa persone e auto; puo' sempre allontanarsene
+    blocca(pos, d) { if (!attiva) return false; const nx = pos.x + d.x*.3, nz = pos.z + d.z*.3, tocca = (x, z, r) => Math.hypot(nx - x, nz - z) < r && Math.hypot(pos.x - x, pos.z - z) > Math.hypot(nx - x, nz - z);
+      for (const p of PED) if (p.vivo && tocca(p.pos.x, p.pos.z, .5)) return true;
+      for (const a of AUTO) if (a.vivo) for (const t of [-.33, 0, .33]) if (tocca(a.pos.x + a.dir.x*a.L*t, a.pos.z + a.dir.z*a.L*t, 1.15)) return true;
+      return false; },
+    AUTO, PED, strade, sentieri, parteAuto, parteePed, passati, muoviAuto, muoviPed,
+    stato: () => ({pronta, attiva, auto: AUTO.filter(a => a.vivo).map(a => ({via: a.per.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), pedoni: PED.filter(a => a.vivo).map(a => ({via: a.per.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), passati: {...passati}})
+  };
+})();
+$('vita').onclick = () => vita.imposta(!vita.attiva);
+if (pronto) fetch('percorsi.json').then(r => r.ok ? r.json() : null).then(j => { if (j) vita.crea(j); }).catch(e => console.warn('auto e pedoni non caricati', e));
+
 const orologio = new THREE.Clock();
 let fpsN = 0, fpsT = 0, fps = 0, autoT = 0, autoN = 0, autoS = 0;
 function ciclo() {
@@ -63657,9 +64050,10 @@ function ciclo() {
   }
   // luce, ombre, ambiente
   vento.value = performance.now()/1000;
+  vita.aggiorna(dt);
   aggiornaOmbre(); aggiornaNebbia();
   timerLanterne -= dtv;
-  if (timerLanterne <= 0) { aggiornaIlluminazioneUrbana(true); aggiornaAlberiVicini(); timerLanterne = 0.25; }
+  if (timerLanterne <= 0) { aggiornaIlluminazioneUrbana(true); aggiornaAlberiVicini(); aggiornaPiante(); timerLanterne = 0.25; }
   envTimer -= dtv; if (envDirty && envTimer <= 0) { aggiornaEnv(); envTimer = 0.12; }
   sky.position.copy(camera.position); stelle.position.copy(camera.position);
   renderer.info.reset();
@@ -63671,7 +64065,8 @@ function ciclo() {
     autoT += dtv; if (autoT > 1.5) { autoN++; autoS += dtv; }
     if (autoT > 5) {
       const media = autoS/autoN; autoT = 0; autoN = 0; autoS = 0; autoFatto = true;
-      if (media > 1/33 && qualita === 'alta') { impostaQualita('bassa'); autoFatto = false; stato.textContent += ' · qualità ridotta per fluidità'; }
+      if (media > 1/33 && qualita === 'alta' && campioniAlta) { campioniAlta = 0; levigata.imposta(0); autoFatto = false; }      // primo gradino: via i campioni, resta SMAA
+      else if (media > 1/33 && qualita === 'alta') { impostaQualita('bassa'); autoFatto = false; stato.textContent += ' · qualità ridotta per fluidità'; }
       else if (media > 1/24 && qualita === 'bassa' && !ridotta) { ridotta = true; impostaQualita('bassa'); }
     }
   }
@@ -63704,13 +64099,14 @@ function applicaHash() {
     else if (/^\d{1,2}([.:]\d+)?$/.test(k)) { const [h, m] = k.split(/[.:]/); impostaOra(+h + (m ? (k.includes(':') ? +m/60 : +('0.' + m)) : 0)); }
     else if (k === 'alta' || k === 'bassa') { autoFatto = true; impostaQualita(k); }
     else if (k === 'chiuso' && !$('hud').classList.contains('chiuso')) $('riduci').onclick();
+    else if (k === 'fermo') vita.imposta(false);           // senza auto e pedoni
     else if (k === 'fps') misura = {t: -2, n: 0};          // 2 s di assestamento, poi 3 s di conteggio
   }
 }
 addEventListener('hashchange', applicaHash);
 applicaHash();
 // accesso per prove dalla console (alberi di prova, misure)
-window.V3D = {scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, suoloCalpestabile, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: luciUrbane.filter(l => l.intensity > 0).length, factor: fattoreLanterne}), fps: () => fps};
+window.V3D = {vita, get composer() { return composer; }, get levigata() { return levigata; }, scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, suoloCalpestabile, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: luciUrbane.filter(l => l.intensity > 0).length, factor: fattoreLanterne}), fps: () => fps};
 ciclo();
 }
 </script>
