@@ -62674,25 +62674,49 @@ function aggiungiDettaglio(m) {
   const prec = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
     if (prec) prec(sh, r);
-    sh.uniforms.uDet = DET; sh.uniforms.uFacc = {value: /^Facciata_AI|^Santuario|^Portale/.test(m.name) ? 1 : 0};
+    sh.uniforms.uDet = DET; sh.uniforms.uFacc = {value: /^Facciata_AI|^Santuario|^Portale/.test(m.name) ? 1 : 0}; sh.uniforms.uAsf = {value: /^Strade_asfalto/.test(m.name) ? 1 : 0}; sh.uniforms.uSuolo = {value: /^Strade_|marciap|cordol/i.test(m.name) ? 1 : 0};
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vWP; uniform float uDet; uniform float uFacc;
+varying vec3 vWP; uniform float uDet; uniform float uFacc; uniform float uAsf; uniform float uSuolo;
 float hs(vec3 p){ p = fract(p*0.3183099 + vec3(0.71,0.113,0.419)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
   return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x), mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x), f.y),
              mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x), mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x), f.y), f.z); }
+float vs(vec2 x, float y){ vec2 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);      // vn sul piano: meta' dei calcoli
+  return mix(mix(hs(vec3(i.x,y,i.y)),hs(vec3(i.x+1.0,y,i.y)),f.x), mix(hs(vec3(i.x,y,i.y+1.0)),hs(vec3(i.x+1.0,y,i.y+1.0)),f.x), f.y); }
 float fbm3(vec3 p){ return 0.55*vn(p) + 0.3*vn(p*2.13+3.1) + 0.15*vn(p*4.7+7.7); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 float dFade = 1.0 - smoothstep(14.0, 60.0, length(vViewPosition));
 float nL = fbm3(vWP*0.37), nM = fbm3(vWP*1.9 + 11.0);
 float hLum = dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11));
-diffuseColor.rgb *= mix(1.0, 0.80 + 0.40*nL + 0.10*(nM-0.5), uDet);`)
+diffuseColor.rgb *= mix(1.0, 0.80 + 0.40*nL + 0.10*(nM-0.5), uDet);
+if (uAsf > 0.5) {      // asfalto vecchio (foto del Corso): grigio chiaro consumato, rappezzi piu' scuri, crepe sottili, macchie
+  vec3 g = vec3(dot(diffuseColor.rgb, vec3(0.33)));
+  g = mix(diffuseColor.rgb, g, 0.75) * vec3(1.10, 1.0, 0.86) * 1.75;
+  float usura = 0.62*vs(vWP.xz*0.11 + 21.0, 21.0) + 0.38*vs(vWP.xz*0.25 + 48.0, 48.0);
+  g *= 0.82 + 0.42*usura;
+  vec2 q = vWP.xz*mat2(0.94, 0.34, -0.34, 0.94); vec2 c = floor(q/vec2(3.7, 2.3)), l = abs(fract(q/vec2(3.7, 2.3)) - 0.5);
+  float rz = step(0.90, hs(vec3(c, 5.0)))*(1.0 - smoothstep(0.40, 0.42, max(l.x, l.y)));
+  g *= 1.0 - 0.22*rz;
+  float zona = dFade > 0.0 ? smoothstep(0.52, 0.66, vs(vWP.xz*0.17 + 40.0, 40.0)) : 0.0;
+  if (zona > 0.0) {      // crepe solo dove servono e solo da vicino
+    float cr = abs(vs(vWP.xz*0.9 + 0.35*vs(vWP.xz*6.0, 3.0), 0.0) - 0.5);
+    g *= 1.0 - 0.38*zona*(1.0 - smoothstep(0.004, 0.018, cr))*dFade;
+  }
+  g *= 1.0 - 0.18*smoothstep(0.70, 0.80, vs(vWP.xz*0.8 + 70.0, 70.0));
+  diffuseColor.rgb = g;
+}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+if (uSuolo > 0.5) {      // fra le case l'ombra riceve anche la luce rimbalzata dai muri: senza, il suolo prendeva solo il blu del cielo
+  float li = dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722));
+  float la = max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 1e-4);
+  reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb/la*li*vec3(0.97, 1.0, 1.06), 0.72);
+}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor + uDet*(fbm3(vWP*3.1 + 5.0) - 0.5)*0.22, 0.05, 1.0);`)
+roughnessFactor = clamp(roughnessFactor + uDet*(nM - 0.5)*0.22, 0.05, 1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (uDet > 0.5 && dFade > 0.01) {
   float h = (0.6*vn(vWP*22.0) + 0.4*vn(vWP*61.0))*0.0035*dFade;
@@ -63220,14 +63244,14 @@ function sistemaMateriali(root) {
       if (m.isMeshStandardMaterial && m.name !== 'Acqua_fontana' && !/^Portale_|^Municipio_(?!lastra|zocc)/.test(m.name)) aggiungiDettaglio(m);   // il portale ha gia' i propri rilievi: la grana generica lo macchiava
       if (m.isMeshStandardMaterial) {
         const orto = /Ortofoto/i.test(m.name) || terreno || strade;
-        m.envMapIntensity = orto ? 0.38 : 0.42;
+        m.envMapIntensity = /^Strade_asfalto/.test(m.name) ? 0.62 : orto ? 0.38 : 0.42;
         if (orto) { m.roughness = Math.max(m.roughness, 0.95); m.metalness = 0; }
       }
     }
     o.castShadow = !terreno && !strade;
     o.receiveShadow = true;
     const anim = animazione(mats[0] && mats[0].name);
-    if (mats[0] && /^(Ringhiere_ferro|Ferro_battuto|Ferro_chiaro|Ghisa_lampioni|Metallo_argento|Giardino_metallo_archetti|Acqua_filo)$/.test(mats[0].name)) fogliame.push(o);   // aste sottili: a mezza risoluzione l'occlusione le spezzava in trattini neri
+    if (mats[0] && /^(Ringhiere_ferro|Ferro_battuto|Ferro_chiaro|Ghisa_lampioni|Metallo_argento|Giardino_metallo_archetti|Acqua_filo|.*_ferro_e_foglie)$/.test(mats[0].name)) fogliame.push(o);   // aste sottili: a mezza risoluzione l'occlusione le spezzava in trattini neri
     if (mats[0] && /^Aranci_foglie/.test(mats[0].name)) { fogliame.push(o); return; }   // foglie: niente collisioni
     if (anim) { animaMesh(o, anim); return; }      // bandiere e acqua: niente collisioni
     if (!terreno && !strade) edifici.push(o);
