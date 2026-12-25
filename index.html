@@ -64027,6 +64027,44 @@ const vita = (() => {
 $('vita').onclick = () => vita.imposta(!vita.attiva);
 if (pronto) fetch('percorsi.json').then(r => r.ok ? r.json() : null).then(j => { if (j) vita.crea(j); }).catch(e => console.warn('auto e pedoni non caricati', e));
 
+// ---------- programmi grafici preparati in sottofondo: sera/giorno e qualita' alta/bassa usano varianti diverse degli stessi materiali. Senza preparazione
+// nascono tutte insieme al primo passaggio e fermano l'immagine 4-8 s. Qui si chiedono poche alla volta e si aspetta che il driver le finisca in parallelo.
+const preparazione = {attiva: false, fatte: new Set(), nuovi: 0, giri: 0};
+const attesaFotogramma = () => new Promise(r => requestAnimationFrame(r));
+async function preparaVariante(sera, alta) {
+  const lotto = [], gl = renderer.getContext();
+  scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) {
+    const k = [sera, alta, m.uuid, !!o.isInstancedMesh, !!o.instanceColor, !!o.isSkinnedMesh, !!o.isPoints, Object.keys(o.geometry.attributes).sort()].join('|');
+    if (!preparazione.fatte.has(k)) { preparazione.fatte.add(k); lotto.push(o); } } });
+  const rt = alta ? new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType}) : null;      // come la catena HDR: uscita lineare, senza curva dei toni
+  let inCorso = [];
+  for (const o of lotto) {
+    if (gl.isContextLost()) break;
+    const prima = new Set(renderer.info.programs), vis = luciUrbane.map(l => l.visible), rtPrima = renderer.getRenderTarget();
+    luciUrbane.forEach(l => { l.visible = sera; }); renderer.setRenderTarget(rt);
+    try { renderer.compile({traverse: f => f(o), traverseVisible() {}}, camera, scene); }
+    finally { luciUrbane.forEach((l, i) => { l.visible = vis[i]; }); renderer.setRenderTarget(rtPrima); }
+    const nati = renderer.info.programs.filter(q => !prima.has(q)); if (!nati.length) continue;
+    preparazione.nuovi += nati.length; inCorso.push(...nati);
+    do { await attesaFotogramma(); inCorso = inCorso.filter(q => !q.isReady()); } while (inCorso.length >= 3);
+  }
+  while (inCorso.length && !gl.isContextLost()) { await attesaFotogramma(); inCorso = inCorso.filter(q => !q.isReady()); }
+  if (rt) rt.dispose();
+}
+async function preparaProgrammi() {
+  if (!pronto || !renderer.extensions.has('KHR_parallel_shader_compile')) return;      // senza l'estensione ogni programma fermerebbe comunque l'immagine
+  const accese = () => luciUrbane.some(l => l.visible), pausa = ms => new Promise(r => setTimeout(r, ms));
+  try {
+    for (const attesa of [0, 4000, 8000]) {      // piu' giri: piante, alberi, auto e pedoni arrivano dopo il modello (le varianti gia' fatte si saltano)
+      await pausa(attesa);
+      preparazione.attiva = true; await preparaVariante(!accese(), qualita === 'alta'); await preparaVariante(accese(), qualita === 'alta'); preparazione.attiva = false;
+      while (!autoFatto) await pausa(500);      // prima si lascia misurare la fluidita', poi l'altra qualita'
+      if (!TOUCH) for (const sera of [true, false]) await preparaVariante(sera, qualita !== 'alta');
+      preparazione.giri++;
+    }
+  } catch (e) { console.warn('preparazione programmi', e); } finally { preparazione.attiva = false; }
+}
+
 const orologio = new THREE.Clock();
 let fpsN = 0, fpsT = 0, fps = 0, autoT = 0, autoN = 0, autoS = 0;
 function ciclo() {
@@ -64064,7 +64102,7 @@ function ciclo() {
   // fps e qualità adattiva (una volta, dopo il caricamento)
   fpsN++; fpsT += dtv;
   if (fpsT >= 1) { fps = fpsN/fpsT; fpsN = 0; fpsT = 0; }
-  if (pronto && !autoFatto && document.visibilityState === 'visible') {
+  if (pronto && !autoFatto && !preparazione.attiva && document.visibilityState === 'visible') {
     autoT += dtv; if (autoT > 1.5) { autoN++; autoS += dtv; }
     if (autoT > 5) {
       const media = autoS/autoN; autoT = 0; autoN = 0; autoS = 0; autoFatto = true;
@@ -64109,8 +64147,9 @@ function applicaHash() {
 addEventListener('hashchange', applicaHash);
 applicaHash();
 // accesso per prove dalla console (alberi di prova, misure)
-window.V3D = {vita, get composer() { return composer; }, get levigata() { return levigata; }, scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, suoloCalpestabile, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: luciUrbane.filter(l => l.intensity > 0).length, factor: fattoreLanterne}), fps: () => fps};
+window.V3D = {vita, preparazione, get composer() { return composer; }, get levigata() { return levigata; }, scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, suoloCalpestabile, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: luciUrbane.filter(l => l.intensity > 0).length, factor: fattoreLanterne}), fps: () => fps};
 ciclo();
+preparaProgrammi();
 }
 </script>
 </body>
