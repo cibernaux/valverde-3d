@@ -63065,7 +63065,7 @@ function acquaRealistica(m) {
 }
 // ---------- illuminazione urbana: coordinate esistenti negli extras del GLB
 // Intensità e cono sono stime visive, non un rilievo fotometrico.
-const materialiLanterne = new Set(), materialiIllum = new Set(), puntiLanterne = [], luciUrbane = [];
+const materialiLanterne = new Set(), materialiIllum = new Set(), materialiPortale = new Set(), puntiLanterne = [], luciUrbane = [];
 let fattoreLanterne = 0, timerLanterne = 0;
 function creaIlluminazioneUrbana(punti) {
   for (const p of punti) if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
@@ -63100,6 +63100,7 @@ function aggiornaIlluminazioneUrbana(riposiziona = false) {
   aggiornaOrologio();
   for (const m of materialiLanterne) m.emissiveIntensity = lerp(1, 3, fattoreLanterne);
   for (const m of materialiIllum) m.emissiveIntensity = lerp(1, 1.15, fattoreLanterne);   // facciata e portico del Santuario illuminati di notte (foto utente 22/12/2026)
+  for (const m of materialiPortale) m.color.copy(m.userData.base).multiplyScalar(lerp(1, m.userData.sera, fattoreLanterne));   // le lampade vicine non hanno ombre e bruciavano i rilievi
   if (!riposiziona) return;
   const vicini = puntiLanterne.map(p => ({p, d: p.distanceToSquared(camera.position)})).sort((a,b) => a.d-b.d);
   luciUrbane.forEach((l,i) => {
@@ -63215,7 +63216,8 @@ function sistemaMateriali(root) {
       if (m.name === 'Getti_fontana' || m.name === 'Acqua_filo') { m.transparent = true; m.opacity = 1; m.depthWrite = false; m.side = THREE.DoubleSide; m.color.set(0xd6eef2); m.roughness = 0.04; m.metalness = 0; m.envMapIntensity = 2.6; }
       for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'bumpMap'])
         if (m[k]) { m[k].anisotropy = MAX_ANISO; m[k].needsUpdate = true; }
-      if (m.isMeshStandardMaterial && m.name !== 'Acqua_fontana') aggiungiDettaglio(m);
+      if (/^Portale_/.test(m.name)) { m.userData.base = m.color.clone(); m.userData.sera = /porta\d/.test(m.name) ? 0.22 : 0.55; materialiPortale.add(m); }
+      if (m.isMeshStandardMaterial && m.name !== 'Acqua_fontana' && !/^Portale_/.test(m.name)) aggiungiDettaglio(m);   // il portale ha gia' i propri rilievi: la grana generica lo macchiava
       if (m.isMeshStandardMaterial) {
         const orto = /Ortofoto/i.test(m.name) || terreno || strade;
         m.envMapIntensity = orto ? 0.38 : 0.42;
