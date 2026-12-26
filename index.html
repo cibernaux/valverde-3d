@@ -62625,7 +62625,7 @@ return { SMAAPass };
 
 
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
-const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
+const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
 const MODELLO_PESO = 102150000;           // byte, solo per la barra se manca Content-Length
 const LAT = 37.579, LON = 15.125;         // Valverde (CT)
 
@@ -63200,8 +63200,8 @@ const chiomaFoglie = seme => geometriaCarte((pos, uv, nor, col) => {
 });
 const chiomaPalma = () => geometriaCarte((pos, uv, nor, col) => {
   const r = caso(7), su = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < 16; i++) {
-    const a = i/16*Math.PI*2, alza = -0.35 + 1.1*r();
+  for (let i = 0; i < 34; i++) {
+    const a = i*2.39996, alza = 1.15 - 2.1*i/33 + 0.25*(r() - 0.5);
     const v = new THREE.Vector3(Math.cos(a), alza, Math.sin(a)).normalize().multiplyScalar(0.55);
     const u = new THREE.Vector3().crossVectors(v, su).normalize().multiplyScalar(0.45);
     cartaFoglie(pos, uv, nor, col, v.clone(), u, v, new THREE.Vector3(v.x, 0.6, v.z).normalize(), 0.75 + 0.25*sat(alza));
@@ -63259,7 +63259,7 @@ function sistemaMateriali(root) {
     o.receiveShadow = true;
     const anim = animazione(mats[0] && mats[0].name);
     if (mats[0] && /^(Ringhiere_ferro|Ferro_battuto|Ferro_chiaro|Ghisa_lampioni|Metallo_argento|Giardino_metallo_archetti|Acqua_filo|.*_ferro_e_foglie)$/.test(mats[0].name)) fogliame.push(o);   // aste sottili: a mezza risoluzione l'occlusione le spezzava in trattini neri
-    if (mats[0] && /^Aranci_foglie/.test(mats[0].name)) { fogliame.push(o); return; }   // foglie: niente collisioni
+    if (mats[0] && /^(Aranci_foglie|Cedro_aghi)/.test(mats[0].name)) { fogliame.push(o); return; }   // foglie: niente collisioni
     if (anim) { animaMesh(o, anim); return; }      // bandiere e acqua: niente collisioni
     if (!terreno && !strade) edifici.push(o);
     if (/Percorribile/.test(nome)) percorribili.push(o);   // gradini/rampa: collidono come gli altri edifici e fanno da suolo
