@@ -62668,19 +62668,21 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
 const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
 // ---------- dettaglio procedurale (anti-ripetizione e micro-rilievo), solo materiali standard del modello
 const DET = {value: 1};
+// infissi, metalli e pannelli: niente grana d'intonaco. Negli atlanti <via>_facciate le superfici lisce hanno u + 2 (dettagli_corso.py)
+const LISCI = /^(Moduli_|Serramento|Avvolgibile|Ferro|Metallo|Ghisa|Segnali|Pannello|Legno|Cestini|Targhe|Lettere|Bronzo|Ottone|Quadrante|Giochi|Serbatoi|Coperchi|Semaforo|Schermo|Colosseo_(infisso|vetro))/;
 function aggiungiDettaglio(m) {
   if (m.userData.det || /Acqua|Bandier|Lanterne|Vetro|vetro|cielo|foglie|Aranci|chioma|fogliame|Foglie/i.test(m.name) || m.transparent || m.alphaTest > 0) return;
   m.userData.det = true;
   const prec = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
     if (prec) prec(sh, r);
-    sh.uniforms.uDet = DET; sh.uniforms.uFacc = {value: /^Facciata_AI|^Santuario|^Portale/.test(m.name) ? 1 : 0}; sh.uniforms.uAsf = {value: /^Strade_asfalto/.test(m.name) ? 1 : 0}; sh.uniforms.uSuolo = {value: /^Strade_|marciap|cordol/i.test(m.name) ? 1 : 0};
+    sh.uniforms.uDet = DET; sh.uniforms.uLis = {value: /_facciate$/.test(m.name) ? 1 : LISCI.test(m.name) ? 2 : 0}; sh.uniforms.uFacc = {value: /^Facciata_AI|^Santuario|^Portale/.test(m.name) ? 1 : 0}; sh.uniforms.uAsf = {value: /^Strade_asfalto/.test(m.name) ? 1 : 0}; sh.uniforms.uSuolo = {value: /^Strade_|marciap|cordol/i.test(m.name) ? 1 : 0};
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vWP; uniform float uDet; uniform float uFacc; uniform float uAsf; uniform float uSuolo;
+varying vec3 vWP; uniform float uDet; uniform float uFacc; uniform float uAsf; uniform float uSuolo; uniform float uLis;
 float hs(vec3 p){ p = fract(p*0.3183099 + vec3(0.71,0.113,0.419)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
   return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x), mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x), f.y),
@@ -62692,7 +62694,11 @@ float fbm3(vec3 p){ return 0.55*vn(p) + 0.3*vn(p*2.13+3.1) + 0.15*vn(p*4.7+7.7);
 float dFade = 1.0 - smoothstep(14.0, 60.0, length(vViewPosition));
 float nL = fbm3(vWP*0.37), nM = fbm3(vWP*1.9 + 11.0);
 float hLum = dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11));
-diffuseColor.rgb *= mix(1.0, 0.80 + 0.40*nL + 0.10*(nM-0.5), uDet);
+float vLis = uLis > 1.5 ? 1.0 : 0.0;
+#ifdef USE_MAP
+if (uLis > 0.5 && uLis < 1.5) vLis = step(1.5, vMapUv.x);
+#endif
+diffuseColor.rgb *= mix(1.0, 0.80 + 0.40*nL + 0.10*(nM-0.5), uDet*(1.0 - 0.75*vLis));
 if (uAsf > 0.5) {      // asfalto vecchio (foto del Corso): grigio chiaro consumato, rappezzi piu' scuri, crepe sottili, macchie
   vec3 g = vec3(dot(diffuseColor.rgb, vec3(0.33)));
   g = mix(diffuseColor.rgb, g, 0.75) * vec3(1.10, 1.0, 0.86) * 1.75;
@@ -62716,9 +62722,10 @@ if (uSuolo > 0.5) {      // fra le case l'ombra riceve anche la luce rimbalzata 
   reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb/la*li*vec3(0.97, 1.0, 1.06), 0.72);
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor + uDet*(nM - 0.5)*0.22, 0.05, 1.0);`)
+roughnessFactor = clamp(roughnessFactor + uDet*(nM - 0.5)*0.22*(1.0 - vLis), 0.05, 1.0);
+if (uLis > 0.5 && uLis < 1.5 && vLis > 0.5) roughnessFactor = mix(0.30, 0.58, smoothstep(0.015, 0.09, hLum));      // vetri scuri piu' lucidi della vernice`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-if (uDet > 0.5 && dFade > 0.01) {
+if (uDet > 0.5 && dFade > 0.01 && vLis < 0.5) {
   float h = (0.6*vn(vWP*22.0) + 0.4*vn(vWP*61.0))*0.0035*dFade;
   h += uFacc*hLum*0.0016*dFade;      // facciate generate: il rilievo segue le linee dell'immagine (cornici, giunti, riquadri)
   vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
