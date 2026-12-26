@@ -33,7 +33,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 #soleTxt{font-size:12px;opacity:.75;margin:2px 0 6px}
 .btns.pic button{min-height:34px;font-size:13px;padding:0 9px}
 #aiuto{font-size:13px;margin:8px 0 0;opacity:.85}
-#fonti{font-size:12px;margin:6px 0 0;opacity:.7}#fonti a{color:inherit}
+#murales{font-size:12px;margin:6px 0 0}#fonti{font-size:12px;margin:6px 0 0;opacity:.7}#fonti a{color:inherit}
 #barra{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:4px 0 8px}
 #barra i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 #mirino{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px;pointer-events:none;display:none}
@@ -78,6 +78,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     </div>
   </div>
   <p id="aiuto"><span id="aiutoTast">Clic su <b>Entra</b>, poi mouse per guardare, <b>WASD</b> per muoversi, <b>Maiusc</b> per correre, <b>F</b> volo/a piedi, <b>Spazio/C</b> su/giù in volo, <b>Esc</b> per uscire.</span><span id="aiutoTouch">Joystick sinistro per muoversi, destro per guardare.</span></p>
+  <p id="murales">Murales di Via Nuova: opere del progetto <b>Vanedda Street Art</b>, Valverde, qui ridisegnate per il modello. La donna su fondo viola è firmata Wadara. I diritti restano degli artisti.</p>
   <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi stimati da ortofoto AGEA 2019 e OSM. Piante dell'aiuola e alberi vicini: modelli <a href="https://polyhaven.com">Poly Haven</a> (CC0). Rose, gerani e vasi: <a href="https://sketchfab.com/3d-models/rose-flower-65df7c2d34ca47d4ae0c0e2b91850ee7">rose flower</a> di Makovetkyi Volodymyr, <a href="https://sketchfab.com/3d-models/geranium-game-asset-8dd8f987f9d64dc3a6f17d9e880d0563">Geranium</a> di wilsonghm99, <a href="https://sketchfab.com/3d-models/pelargonium-71204f97cdae44b695b2ce84eba0d014">Pelargonium</a> di Lassi Kaukonen, <a href="https://sketchfab.com/3d-models/pink-flowers-in-a-pot-agisoftnaturechallenge-f825f33dc75b466ab73264cc31088ebb">Pink flowers in a pot</a> di mparz (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modificati); cespugli Poly Haven (CC0).</p>
   </div>
 </div>
@@ -62745,20 +62746,27 @@ const COPERTURA = {value: 0}, ritagliati = new Set();
 function bordoMorbido(m) {
   if (!m || !(m.alphaTest > 0) || !m.map || ritagliati.has(m)) return;
   ritagliati.add(m); m.alphaToCoverage = COPERTURA.value > 0;
-  const aste = /Ringhiere/.test(m.name), prec = m.onBeforeCompile, chiave = 'bordo|' + aste + prec.toString();      // aste: la trasparenza media da lontano; foglie: solo il bordo, la chioma resta piena
+  const aste = /Ringhiere|_alfa$/.test(m.name), prec = m.onBeforeCompile, chiave = 'bordo|' + aste + prec.toString();      // aste: la trasparenza media da lontano; foglie: solo il bordo, la chioma resta piena
   m.onBeforeCompile = (sh, r) => {
     prec.call(m, sh, r); sh.uniforms.uCop = COPERTURA;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uCop;')
       .replace('#include <alphatest_fragment>', `float cop = 1.0;
 if (uCop > 0.5) { vec2 tx = vMapUv*vec2(textureSize(map, 0)); float gr = max(length(dFdx(tx)), length(dFdy(tx)));
   float netto = clamp((diffuseColor.a - alphaTest)/max(fwidth(diffuseColor.a), 1e-3) + 0.5, 0.0, 1.0);
-  cop = ${aste ? 'mix(netto, clamp(diffuseColor.a*1.15, 0.0, 1.0), smoothstep(0.6, 1.6, gr))' : 'netto'}; if (cop < 0.06) discard; }
+  cop = ${aste ? 'mix(netto, clamp(diffuseColor.a*1.5, 0.0, 1.0), smoothstep(0.6, 1.6, gr))' : 'netto'};
+  cop = floor(cop*4.0 + fract(52.9829189*fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))))/4.0;      // quarti di copertura alternati fra i pixel: un'asta larga meno di un quarto di pixel si dirada invece di sparire
+  if (cop < 0.06) discard; }
 else if (diffuseColor.a < alphaTest) discard;`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = cop;');
   };
   m.customProgramCacheKey = () => chiave; m.needsUpdate = true;
 }
-function copertura(si) { COPERTURA.value = si ? 1 : 0; ritagliati.forEach(m => { m.alphaToCoverage = si; }); }
+// la copertura lascia trasparenza nella tela e la pagina la schiarirebbe: a fine disegno il solo canale alfa torna pieno
+function telaOpaca() { const g = renderer.getContext(); g.colorMask(false, false, false, true); g.clearColor(0, 0, 0, 1); g.clear(g.COLOR_BUFFER_BIT); g.colorMask(true, true, true, true); renderer.state.buffers.color.reset(); }
+const CAMPIONI_TELA = renderer.getContext().getParameter(renderer.getContext().SAMPLES) > 1;
+function copertura(si) {
+  if (COPERTURA.value === (si ? 1 : 0) && !si) return;
+  COPERTURA.value = si ? 1 : 0; ritagliati.forEach(m => { m.alphaToCoverage = si; }); }
 
 let bloom = null;   // alone notturno delle luci (passo HDR, solo qualità alta)
 let qualita = TOUCH ? 'bassa' : 'alta', composer = null, gtao = null, levigata = null, campioniAlta = 4, autoFatto = false, ridotta = false;   // ridotta: gradino automatico sotto 'bassa'
@@ -64129,7 +64137,7 @@ function ciclo() {
   envTimer -= dtv; if (envDirty && envTimer <= 0) { aggiornaEnv(); envTimer = 0.12; }
   sky.position.copy(camera.position); stelle.position.copy(camera.position);
   renderer.info.reset();
-  if (qualita === 'alta' && composer) composer.render(dt); else renderer.render(scene, camera);
+  if (qualita === 'alta' && composer) composer.render(dt); else { copertura(CAMPIONI_TELA); renderer.render(scene, camera); if (CAMPIONI_TELA) telaOpaca(); }      // qualita' bassa: si disegna sulla tela, che ha gia' i suoi campioni
   // fps e qualità adattiva (una volta, dopo il caricamento)
   fpsN++; fpsT += dtv;
   if (fpsT >= 1) { fps = fpsN/fpsT; fpsN = 0; fpsT = 0; }
