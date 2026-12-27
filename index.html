@@ -30149,6 +30149,7 @@ class WebGLRenderer {
 			} else {
 
 				parameters.uniforms = programCache.getUniforms( material );
+				if ( _this.campoLuce ) Object.assign( parameters.uniforms, _this.campoLuce );      // Valverde3D: luce dei lampioni, stessi oggetti per tutti i materiali
 
 				material.onBuild( object, parameters, _this );
 
@@ -62646,10 +62647,10 @@ return { SMAAPass };
 
 
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
-const REVISIONE = 35;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 36;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
-const MODELLO_PESO = 102150000;           // byte, solo per la barra se manca Content-Length
+const MODELLO_PESO = 199400000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
 const LAT = 37.579, LON = 15.125;         // Valverde (CT)
 
 const THREE = __m_lib_three_module_js;
@@ -63253,20 +63254,50 @@ function acquaRealistica(m) {
 }
 // ---------- illuminazione urbana: coordinate esistenti negli extras del GLB
 // Intensità e cono sono stime visive, non un rilievo fotometrico.
-const materialiLanterne = new Set(), materialiIllum = new Set(), materialiPortale = new Set(), puntiLanterne = [], luciUrbane = [];
+const materialiLanterne = new Set(), materialiIllum = new Set(), materialiPortale = new Set(), puntiLanterne = [];
 let fattoreLanterne = 0, timerLanterne = 0;
+// Luce di TUTTI i lampioni insieme (utente 27/12/2026: prima si accendevano man mano solo gli 8 piu' vicini). La somma delle luci e' calcolata una volta su una
+// griglia 3D (direzione prevalente e totale per cella): costa una lettura per pixel, non dipende da dove si trova chi guarda e non cambia i programmi fra giorno e sera.
+renderer.campoLuce = {uCampoLuce: {value: new THREE.Data3DTexture(new Uint16Array(4), 1, 1, 1)}, uCampoDa: {value: new THREE.Vector3()}, uCampoLato: {value: new THREE.Vector3(1, 1, 1)}, uCampoForza: {value: 0}};
+{ const t = renderer.campoLuce.uCampoLuce.value; t.type = THREE.HalfFloatType; t.needsUpdate = true; }
+THREE.ShaderChunk.lights_pars_begin += `
+uniform highp sampler3D uCampoLuce; uniform vec3 uCampoDa, uCampoLato; uniform float uCampoForza;
+vec3 luceLampioni( const in vec3 posVista, const in vec3 nVista ) {
+  if ( uCampoForza <= 0.0 ) return vec3( 0.0 );
+  mat3 giro = transpose( mat3( viewMatrix ) ); vec3 n = giro * nVista, p = cameraPosition + giro * posVista + n * 0.4;
+  vec4 c = textureLod( uCampoLuce, ( p - uCampoDa ) / uCampoLato, 0.0 ); float l = length( c.xyz );
+  return vec3( 1.0, 0.6584, 0.3231 ) * uCampoForza * ( max( 0.0, dot( n, c.xyz ) ) + 0.25 * max( 0.0, c.w - l ) );      // 0xffd49a in lineare
+}`;
+THREE.ShaderChunk.lights_fragment_end += '\n#if defined( STANDARD )\n  reflectedLight.directDiffuse += luceLampioni( geometryPosition, geometryNormal ) * BRDF_Lambert( material.diffuseColor );\n#endif\n';
+async function calcolaCampoLuce() {
+  const L = puntiLanterne, PASSO = 2.5, ALTO = 2, R = 58; if (!L.length) return;
+  const da = new THREE.Vector3(Infinity, Infinity, Infinity), a = da.clone().negate(); for (const p of L) { da.min(p); a.max(p); }
+  da.x -= R; da.z -= R; a.x += R; a.z += R; da.y -= 9; a.y += 12;
+  const nx = Math.ceil((a.x - da.x)/PASSO), ny = Math.ceil((a.y - da.y)/ALTO), nz = Math.ceil((a.z - da.z)/PASSO), D = new Uint16Array(nx*ny*nz*4), H = THREE.DataUtils.toHalfFloat;
+  let t = performance.now();
+  for (let k = 0; k < nz; k++) {
+    const z = da.z + (k + .5)*PASSO, riga = L.filter(p => Math.abs(p.z - z) < R);
+    for (let i = 0; i < nx && riga.length; i++) {
+      const x = da.x + (i + .5)*PASSO, vic = riga.filter(p => (p.x - x)**2 + (p.z - z)**2 < R*R); if (!vic.length) continue;
+      for (let j = 0; j < ny; j++) {
+        const y = da.y + (j + .5)*ALTO; let vx = 0, vy = 0, vz = 0, w = 0;
+        for (const p of vic) {
+          const dx = p.x - x, dy = p.y - y, dz = p.z - z, d = Math.hypot(dx, dy, dz); if (d >= R) continue;
+          const c = (p.bassa ? 2 : 18)/Math.max(d, 1.2)*(1 - (d/R)**4)**2, u = c/Math.max(d, .01); vx += dx*u; vy += dy*u; vz += dz*u; w += c;
+        }
+        const o = 4*((k*ny + j)*nx + i); D[o] = H(vx); D[o + 1] = H(vy); D[o + 2] = H(vz); D[o + 3] = H(w);
+      }
+    }
+    if (performance.now() - t > 8) { await new Promise(r => setTimeout(r, 0)); t = performance.now(); }
+  }
+  const T = new THREE.Data3DTexture(D, nx, ny, nz); T.type = THREE.HalfFloatType; T.minFilter = T.magFilter = THREE.LinearFilter; T.needsUpdate = true;
+  const u = renderer.campoLuce; u.uCampoLuce.value.dispose(); u.uCampoLuce.value = T; u.uCampoDa.value.copy(da); u.uCampoLato.value.set(nx*PASSO, ny*ALTO, nz*PASSO);
+}
 function creaIlluminazioneUrbana(punti) {
   for (const p of punti) if (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
     { const v = new THREE.Vector3(p[0], p[2], -p[1]); v.bassa = (v.y - quota(v.x, v.z)) < 4.6; puntiLanterne.push(v); }   // bassa: applique/faretti sui muri (portico), non pali stradali
-  // Pool limitato: evita 41 luci per frammento e costose shadow map aggiuntive.
-  for (let i = 0; i < Math.min(8, puntiLanterne.length); i++) {     // 8 luci diffuse: l'illuminazione pubblica deve coprire tutta l'area (utente 22/12/2026)
-    // luci pubbliche = luci a DIFFUSIONE (globi e lanterne), non faretti: sorgente puntiforme omnidirezionale (utente 22/12/2026)
-    const l = new THREE.PointLight(0xffd49a, 0, 58, 1);   // decadimento 1/d (non 1/d^2): copre tutta l'area senza bruciare i muri vicini
-    l.name = 'Illuminazione_urbana_' + i;
-    l.castShadow = false;
-    scene.add(l); luciUrbane.push(l);
-  }
-  aggiornaIlluminazioneUrbana(true);
+  calcolaCampoLuce().catch(e => console.warn('luce dei lampioni', e));
+  aggiornaIlluminazioneUrbana();
 }
 // Orologio del campanile sincronizzato con l'ora locale reale del dispositivo (richiesta utente 22/12/2026): le lancette sono nodi separati con perno al centro del quadrante.
 let maniOre = null, maniMin = null;
@@ -63283,21 +63314,13 @@ function aggiornaOrologio() {
   maniMin.forEach(x => x.quaternion.setFromAxisAngle(ax, -(mn / 60) * Math.PI * 2));      // senso orario visto dalla piazza (normale uscente)
   maniOre.forEach(x => x.quaternion.setFromAxisAngle(ax, -((h % 12) / 12) * Math.PI * 2));
 }
-function aggiornaIlluminazioneUrbana(riposiziona = false) {
+function aggiornaIlluminazioneUrbana() {
   fattoreLanterne = 1 - smooth(-4, 2, altSole());
   aggiornaOrologio();
   for (const m of materialiLanterne) m.emissiveIntensity = lerp(1, 3, fattoreLanterne);
   for (const m of materialiIllum) m.emissiveIntensity = lerp(1, 1.15, fattoreLanterne);   // facciata e portico del Santuario illuminati di notte (foto utente 22/12/2026)
   for (const m of materialiPortale) m.color.copy(m.userData.base).multiplyScalar(lerp(1, m.userData.sera, fattoreLanterne));   // le lampade vicine non hanno ombre e bruciavano i rilievi
-  if (!riposiziona) return;
-  const vicini = puntiLanterne.map(p => ({p, d: p.distanceToSquared(camera.position)})).sort((a,b) => a.d-b.d);
-  luciUrbane.forEach((l,i) => {
-    const v = vicini[i];
-    const attiva = !!v && v.d < 75*75 && i < (qualita === 'alta' ? 8 : 4) && fattoreLanterne > 0.001;
-    l.intensity = attiva ? (v.p.bassa ? 2 : 22)*fattoreLanterne : 0;   // pali stradali forti (strade e piazza), luci a muro deboli: l'ingresso del Santuario era sovraesposto (utente 22/12/2026)
-    l.visible = fattoreLanterne > 0.001;
-    if (v) l.position.copy(v.p);
-  });
+  renderer.campoLuce.uCampoForza.value = fattoreLanterne > 0.001 ? fattoreLanterne : 0;
 }
 
 // ---------- caricamento
@@ -63313,18 +63336,17 @@ async function scarica(fonti, peso) {
     catch (e) { err = e; }
   }
   if (!risposte) throw err;
-  const lunghezze = risposte.map(r => +r.headers.get('Content-Length'));
-  const tot = lunghezze.every(n => n > 0) ? lunghezze.reduce((a, n) => a + n, 0) : peso;
-  const file = []; let ric = 0;
-  for (const r of risposte) {
-    const rd = r.body.getReader(); const parti = []; let l = 0;
-    for (;;) { const {done, value} = await rd.read(); if (done) break; parti.push(value); ric += value.length; l += value.length;
-      barra.style.width = Math.min(100, ric/tot*100).toFixed(1) + '%';
-      stato.textContent = `Piazza del Santuario · scaricati ${(ric/1048576).toFixed(1)} di ${(tot/1048576).toFixed(1)} MB`; }
-    const buf = new Uint8Array(l); let o = 0; for (const p of parti) { buf.set(p, o); o += p.length; }
-    file.push(buf.buffer);
-  }
-  return file;
+  // Il server manda i file compressi e Content-Length e' il peso compresso: il totale vero sta nell'intestazione di ogni GLB (byte 8-11), letta per prima da tutti i file.
+  const letti = risposte.map(r => ({rd: r.body.getReader(), parti: [], l: 0, tot: 0})); let ric = 0, tot = 0;
+  const mostra = () => { barra.style.width = Math.min(100, ric/(tot || peso)*100).toFixed(1) + '%';
+    stato.textContent = `Piazza del Santuario · scaricati ${(ric/1048576).toFixed(1)}${tot ? ' di ' + (tot/1048576).toFixed(1) : ''} MB`; };
+  const unisci = (f, n) => { const b = new Uint8Array(n); let o = 0; for (const p of f.parti) { const q = p.subarray(0, n - o); b.set(q, o); o += q.length; if (o >= n) break; } return b; };
+  return Promise.all(letti.map(async f => {
+    for (;;) { const {done, value} = await f.rd.read(); if (done) break; f.parti.push(value); ric += value.length; f.l += value.length;
+      if (!f.tot && f.l >= 12) { f.tot = new DataView(unisci(f, 12).buffer).getUint32(8, true); if (letti.every(g => g.tot)) tot = letti.reduce((a, g) => a + g.tot, 0); }
+      mostra(); }
+    const b = unisci(f, f.l); f.parti = []; return b.buffer;
+  }));
 }
 
 // ---------- chiome a ciuffi di foglie (texture generate, natura/*.png)
@@ -63492,6 +63514,14 @@ function animaMesh(o, codice) {
   o.frustumCulled = false;     // la deformazione esce di poco dal bounding box statico
 }
 
+// La stessa immagine puo' stare in piu' parti del modello: si tiene una sola copia nella memoria video.
+function unisciTexture(parti) {
+  const viste = new Map(), doppie = new Set();      // le doppie si chiudono alla fine: piu' texture possono usare la stessa
+  for (const p of parti) p.scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) for (const k in m) { const t = m[k];
+    if (!t || !t.isTexture || !t.name || !t.image) continue;
+    const c = t.name + '|' + t.image.width + 'x' + t.image.height, s = viste.get(c); if (!s) viste.set(c, t.source); else if (t.source !== s) { doppie.add(t.image); t.source = s; } } });
+  for (const i of doppie) if (i.close) i.close();
+}
 let pronto = false;
 try {
   const [file, ter, inserti] = await Promise.all([scarica(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? [...MODELLO_URL].reverse() : MODELLO_URL, MODELLO_PESO), apri('terreno.json').then(r => r.json()), apri('pavimento-inserti.json').then(r => r.json())]);
@@ -63499,6 +63529,7 @@ try {
   H = {n: ter.n, passo: ter.passo_m, lato: ter.lato_m, q: Float32Array.from(ter.quote)};
   const parti = await Promise.all(file.map(b => new GLTFLoader().parseAsync(b, '')));
   const gltf = parti[0];   // gli extras sono uguali in tutte le parti
+  unisciTexture(parti);
   for (const p of parti) { sistemaMateriali(p.scene); scene.add(p.scene); }
   creaCampagna();
   creaInsertiQuadrati(inserti);
@@ -63509,6 +63540,7 @@ try {
   onResize();
   $('entra').disabled = false; $('hud').classList.remove('carica');
   pronto = true;
+  setTimeout(() => passi.prepara().catch(e => console.warn('gradini', e)), 0);
   fetch(rev('piante.json')).then(r => r.ok ? r.json() : null).then(j => j && creaPiante(j.piante)).catch(e => console.warn('piante non caricate', e));
   fetch(rev('alberi.json')).then(r => r.ok ? r.json() : null).then(j => { if (j && j.alberi && j.alberi.length) creaAlberi(j.alberi); }).catch(() => {});
 } catch (e) {
@@ -63883,10 +63915,16 @@ const ray = new THREE.Raycaster(); ray.far = 0.6;
 const dir = new THREE.Vector3(), avanti = new THREE.Vector3(), destra = new THREE.Vector3(), orig = new THREE.Vector3(), dOr = new THREE.Vector3();
 function bloccato(pos, d) {
   if (vita.blocca(pos, d)) return true;
-  for (const h of [0.5, 1.4]) {
-    ray.set(orig.set(pos.x, pos.y - OCCHI + h, pos.z), d);
-    if (ray.intersectObjects(edifici, false).length) return true;
+  const piedi = passi.sincronizza(pos);
+  const lungo = piedi > quota(pos.x, pos.z) + 0.12 || passi.avanti(pos, d, 0.6, piedi) > piedi + 0.1 ? 0.32 : 0.6;      // sui gradini ci si avvicina di piu', altrimenti la porta in cima fermerebbe a meta' scala
+  for (let h = 0.5, n = 0; ; n++) {      // altezza delle ginocchia: se tocca l'alzata di un gradino raggiungibile si riprova dall'altezza di quel gradino
+    const t = passi.muro(pos.x, piedi + h, pos.z, d, lungo);
+    if (t === null) break;
+    const su = passi.avanti(pos, d, t + 0.05, piedi);
+    if (n > 4 || su < piedi + h - 0.02) return true;
+    h = su - piedi + 0.5;
   }
+  if (passi.muro(pos.x, piedi + 1.4, pos.z, d, lungo) !== null) return true;
   const nx = pos.x + d.x*0.4, nz = pos.z + d.z*0.4;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     const l = tronchi.get(`${Math.floor(nx/4) + i},${Math.floor(nz/4) + j}`);
@@ -63907,6 +63945,96 @@ function suoloCalpestabile(x, z, piedi = -Infinity) {   // piedi: quota attuale 
   const h = rayGiu.intersectObjects(percorribili, false);
   return h.length ? Math.max(q, h[0].point.y) : q;
 }
+// ---------- gradini (utente 27/12/2026): tutte le facce orizzontali del modello raggiungibili con un passo fanno da suolo, non solo i nodi
+// Percorribile. Indice a griglia di 1 m dei triangoli in piano, costruito a pezzi dopo il caricamento per non fermare l'immagine.
+const passi = (() => {
+  const ALZATA = 0.36, celle = new Map(), chiave = (i, k) => (i + 2048)*4096 + k + 2048;
+  const st = {pronti: false, triangoli: 0, piedi: null, x: 0, z: 0};
+  // muri: ogni triangolo ad altezza d'uomo in una lista per cella (mesh, triangolo). Un raggio su tutto il modello costava decine di ms a fotogramma
+  const LATO = 720, teste = new Int32Array(LATO*LATO).fill(-1); let segue = new Int32Array(1 << 20), quale = new Int32Array(1 << 21), nv = 0;
+  function mettiMuro(a, b, m, i) {
+    a += LATO/2; b += LATO/2; if (a < 0 || b < 0 || a >= LATO || b >= LATO) return;
+    if (nv === segue.length) { const s2 = new Int32Array(nv*2); s2.set(segue); segue = s2; const q2 = new Int32Array(nv*4); q2.set(quale); quale = q2; }
+    quale[2*nv] = m; quale[2*nv + 1] = i; segue[nv] = teste[b*LATO + a]; teste[b*LATO + a] = nv++;
+  }
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  function leggi(o, i) { const p = o.geometry.attributes.position, ix = o.geometry.index, M = o.matrixWorld;
+    A.fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(M); B.fromBufferAttribute(p, ix ? ix.getX(i + 1) : i + 1).applyMatrix4(M); C.fromBufferAttribute(p, ix ? ix.getX(i + 2) : i + 2).applyMatrix4(M); }
+  function* indicizza() {
+    let n = 0; suoloCalpestabile(0, 0);      // prepara boxPerc
+    for (let e = 0; e < edifici.length; e++) {
+      const o = edifici[e], m0 = Array.isArray(o.material) ? o.material[0] : o.material, minuto = /^(Ext_|Aranci_|Cedro_)/.test(m0.name);
+      const suolo = !/^(Ext_|Aranci_|Cedro_|Foglie_|Portale_|Getti_|Lancetta|Coppi_)|ferro/i.test(m0.name);      // oggetti minuti, chiome e ringhiere non si calpestano
+      o.updateWorldMatrix(true, false);
+      const tot = o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count;
+      for (let i = 0; i < tot; i += 3) {
+        if (++n % 2000 === 0) yield;
+        leggi(o, i);
+        const q = quota(A.x, A.z), y0 = Math.min(A.y, B.y, C.y), y1 = Math.max(A.y, B.y, C.y); if (y0 > q + (minuto ? 2.2 : boxPerc && A.x > boxPerc.min.x && A.x < boxPerc.max.x && A.z > boxPerc.min.z && A.z < boxPerc.max.z ? 7 : 4.2) || y1 < q - 1) continue;
+        const x0 = Math.floor(Math.min(A.x, B.x, C.x)), x1 = Math.floor(Math.max(A.x, B.x, C.x)), z0 = Math.floor(Math.min(A.z, B.z, C.z)), z1 = Math.floor(Math.max(A.z, B.z, C.z));
+        const ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, wx = C.x - A.x, wy = C.y - A.y, wz = C.z - A.z;
+        const ny = uz*wx - ux*wz, d2 = Math.hypot(uy*wz - uz*wy, ny, ux*wy - uy*wx);
+        if (Math.abs(ny) < 0.999*d2) for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) mettiMuro(a, b, e, i);      // le facce in piano non fermano un raggio in piano
+        if (!suolo || Math.abs(ny) < 0.85*d2) continue;
+        const lato = Math.max(Math.hypot(ux, uy, uz), Math.hypot(wx, wy, wz), B.distanceTo(C));
+        if (d2 < 0.08*lato) continue;                                                             // listelli piu' stretti di 8 cm
+        const T = [A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z]; st.triangoli++;
+        for (let a = x0; a <= x1; a++) for (let b = z0; b <= z1; b++) { const k = chiave(a, b), l = celle.get(k); if (l) l.push(T); else celle.set(k, [T]); }
+      }
+    }
+  }
+  // primo ostacolo di un raggio orizzontale da (x, y, z) in direzione d: distanza e quota, oppure null
+  function muro(x, y, z, d, lungo) {
+    if (!st.pronti) { ray.far = lungo; ray.set(orig.set(x, y, z), d); const t = ray.intersectObjects(edifici, false)[0]; return t ? t.distance : null; }
+    const ex = x + d.x*lungo, ez = z + d.z*lungo; let best = Infinity;
+    const prova = (P, Q, r) => {      // punto in cui il lato P-Q taglia il piano a quota y, in coordinate (lungo il raggio, di fianco)
+      const t = (y - P.y)/(Q.y - P.y), px = P.x + (Q.x - P.x)*t - x, pz = P.z + (Q.z - P.z)*t - z; r.push(px*d.x + pz*d.z, pz*d.x - px*d.z); };
+    for (let a = Math.floor(Math.min(x, ex)); a <= Math.max(x, ex); a++) for (let b = Math.floor(Math.min(z, ez)); b <= Math.max(z, ez); b++) {
+      const ca = a + LATO/2, cb = b + LATO/2; if (ca < 0 || cb < 0 || ca >= LATO || cb >= LATO) continue;
+      for (let k = teste[cb*LATO + ca]; k >= 0; k = segue[k]) {
+        leggi(edifici[quale[2*k]], quale[2*k + 1]);
+        const sa = A.y > y, sb = B.y > y, sc = C.y > y; if (sa === sb && sb === sc) continue;
+        const m = edifici[quale[2*k]].material, lato = (Array.isArray(m) ? m[0] : m).side;      // come il raggio: le facce singole fermano solo da davanti
+        if (lato !== THREE.DoubleSide) { const f = ((B.y - A.y)*(C.z - A.z) - (B.z - A.z)*(C.y - A.y))*d.x + ((B.x - A.x)*(C.y - A.y) - (B.y - A.y)*(C.x - A.x))*d.z; if (lato === THREE.FrontSide ? f >= 0 : f <= 0) continue; }
+        const r = []; if (sa !== sb) prova(A, B, r); if (sb !== sc) prova(B, C, r); if (sc !== sa) prova(C, A, r);
+        const [l0, f0, l1, f1] = r; if (f0 > 0 === f1 > 0) continue;
+        const l = l0 + (l1 - l0)*f0/(f0 - f1); if (l >= 0 && l < best) best = l;
+      }
+    }
+    return best <= lungo ? best : null;
+  }
+  function punto(x, z, max) {      // faccia piu' alta sotto (x, z) che non superi max
+    let y = -Infinity; const l = celle.get(chiave(Math.floor(x), Math.floor(z))); if (!l) return y;
+    for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of l) {
+      const D = (bz - cz)*(ax - cx) + (cx - bx)*(az - cz), a = ((bz - cz)*(x - cx) + (cx - bx)*(z - cz))/D, b = ((cz - az)*(x - cx) + (ax - cx)*(z - cz))/D, c = 1 - a - b;
+      if (a < -1e-4 || b < -1e-4 || c < -1e-4) continue;
+      const h = a*ay + b*by + c*cy; if (h > y && h <= max) y = h;
+    }
+    return y;
+  }
+  const R = 0.08;
+  Object.assign(st, {
+    muro,
+    async prepara() { const g = indicizza(); for (;;) { const t = performance.now(); while (performance.now() - t < 7) if (g.next().done) { st.pronti = true; st.muri = nv; return; } await new Promise(r => setTimeout(r, 8)); } },
+    suolo(x, z, piedi) { const m = piedi + ALZATA; return Math.max(quota(x, z), punto(x, z, m), punto(x + R, z, m), punto(x - R, z, m), punto(x, z + R, m), punto(x, z - R, m)); },      // il piede e' largo: niente cadute nelle fughe
+    avanti(pos, d, dist, piedi) { const n = Math.ceil(dist/0.1); for (let i = 1; i <= n; i++) piedi = st.passo(pos.x + d.x*dist*i/n, pos.z + d.z*dist*i/n, piedi, d); return piedi; },      // quota dopo aver camminato dist, un passo alla volta
+    // dove la strada scende, il primo gradino di una scala puo' restare molto alto: si sale lo stesso, ma solo se subito dopo c'e' un altro gradino (non su panche e muretti)
+    passo(x, z, piedi, d) {
+      const n = st.suolo(x, z, piedi), alto = punto(x, z, piedi + 0.85); if (alto <= piedi + ALZATA || Math.abs(punto(x + d.x*0.12, z + d.z*0.12, alto + 0.05) - alto) > 0.012) return n;      // la seconda condizione esclude le falde dei tetti
+      for (let l = 0.15; l < 0.65; l += 0.1) { const s = punto(x + d.x*l, z + d.z*l, alto + 0.25) - alto; if (s > 0.09) return alto; }
+      return n;
+    },
+    // quota vera dei piedi: la camera la segue con ritardo, quindi non si ricava da lei salvo dopo un salto (viste, volo)
+    sincronizza(pos) { if (st.piedi === null || Math.hypot(pos.x - st.x, pos.z - st.z) > 1.5 || Math.abs(pos.y - OCCHI - st.piedi) > 1.5) { st.piedi = Math.min(pos.y - OCCHI, suoloCalpestabile(pos.x, pos.z, pos.y - OCCHI) + 2); st.x = pos.x; st.z = pos.z; } return st.piedi; },      // + 2 m: si atterra in cima a una scala, non sui tetti
+    segui(pos) {
+      let p = st.sincronizza(pos); const dx = pos.x - st.x, dz = pos.z - st.z, l = Math.hypot(dx, dz);
+      p = l > 1e-4 ? st.avanti({x: st.x, z: st.z}, {x: dx/l, z: dz/l}, l, p) : st.suolo(pos.x, pos.z, p);
+      p = Math.max(p, suoloCalpestabile(pos.x, pos.z, p)); st.piedi = p; st.x = pos.x; st.z = pos.z; return p;
+    },
+    libera() { st.piedi = null; }
+  });
+  return st;
+})();
 // ---------- vita di paese: auto e passanti saltuari (utente 25/12/2026). Traffico e persone sono INVENTATI; i tracciati (percorsi.json, da
 // tools/genera_percorsi.py) seguono assi e sensi unici OSM, marciapiedi, strisce e pavimentazioni del modello. Modelli procedurali, senza marchi.
 const vita = (() => {
@@ -64707,19 +64835,19 @@ if (pronto) fetch(rev('percorsi.json')).then(r => r.ok ? r.json() : null).then(j
 // nascono tutte insieme al primo passaggio e fermano l'immagine 4-8 s. Qui si chiedono poche alla volta e si aspetta che il driver le finisca in parallelo.
 const preparazione = {attiva: false, fatte: new Set(), nuovi: 0, giri: 0};
 const attesaFotogramma = () => new Promise(r => requestAnimationFrame(r));
-async function preparaVariante(sera, alta) {
+async function preparaVariante(alta) {
   const lotto = [], gl = renderer.getContext();
   scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) {
-    const k = [sera, alta, m.uuid, !!o.isInstancedMesh, !!o.instanceColor, !!o.isSkinnedMesh, !!o.isPoints, Object.keys(o.geometry.attributes).sort()].join('|');
+    const k = [alta, m.uuid, !!o.isInstancedMesh, !!o.instanceColor, !!o.isSkinnedMesh, !!o.isPoints, Object.keys(o.geometry.attributes).sort()].join('|');
     if (!preparazione.fatte.has(k)) { preparazione.fatte.add(k); lotto.push(o); } } });
   const rt = alta ? new THREE.WebGLRenderTarget(1, 1, {type: THREE.HalfFloatType}) : null;      // come la catena HDR: uscita lineare, senza curva dei toni
   let inCorso = [];
   for (const o of lotto) {
     if (gl.isContextLost()) break;
-    const prima = new Set(renderer.info.programs), vis = luciUrbane.map(l => l.visible), rtPrima = renderer.getRenderTarget();
-    luciUrbane.forEach(l => { l.visible = sera; }); renderer.setRenderTarget(rt);
+    const prima = new Set(renderer.info.programs), rtPrima = renderer.getRenderTarget();
+    renderer.setRenderTarget(rt);
     try { renderer.compile({traverse: f => f(o), traverseVisible() {}}, camera, scene); }
-    finally { luciUrbane.forEach((l, i) => { l.visible = vis[i]; }); renderer.setRenderTarget(rtPrima); }
+    finally { renderer.setRenderTarget(rtPrima); }
     const nati = renderer.info.programs.filter(q => !prima.has(q)); if (!nati.length) continue;
     preparazione.nuovi += nati.length; inCorso.push(...nati);
     do { await attesaFotogramma(); inCorso = inCorso.filter(q => !q.isReady()); } while (inCorso.length >= 3);
@@ -64729,13 +64857,13 @@ async function preparaVariante(sera, alta) {
 }
 async function preparaProgrammi() {
   if (!pronto || !renderer.extensions.has('KHR_parallel_shader_compile')) return;      // senza l'estensione ogni programma fermerebbe comunque l'immagine
-  const accese = () => luciUrbane.some(l => l.visible), pausa = ms => new Promise(r => setTimeout(r, ms));
+  const pausa = ms => new Promise(r => setTimeout(r, ms));
   try {
     for (const attesa of [0, 4000, 8000]) {      // piu' giri: piante, alberi, auto e pedoni arrivano dopo il modello (le varianti gia' fatte si saltano)
       await pausa(attesa);
-      preparazione.attiva = true; await preparaVariante(!accese(), qualita === 'alta'); await preparaVariante(accese(), qualita === 'alta'); preparazione.attiva = false;
+      preparazione.attiva = true; await preparaVariante(qualita === 'alta'); preparazione.attiva = false;
       while (!autoFatto) await pausa(500);      // prima si lascia misurare la fluidita', poi l'altra qualita'
-      if (!TOUCH) for (const sera of [true, false]) await preparaVariante(sera, qualita !== 'alta');
+      if (!TOUCH) await preparaVariante(qualita !== 'alta');
       preparazione.giri++;
     }
   } catch (e) { console.warn('preparazione programmi', e); } finally { preparazione.attiva = false; }
@@ -64758,7 +64886,8 @@ function ciclo() {
     dir.normalize();
     if (volo || !bloccato(camera.position, dOr.set(dir.x, 0, dir.z).normalize())) camera.position.addScaledVector(dir, vel*dt);
   }
-  const suolo = suoloCalpestabile(camera.position.x, camera.position.z, camera.position.y - OCCHI);
+  if (volo) passi.libera();
+  const suolo = volo ? suoloCalpestabile(camera.position.x, camera.position.z, camera.position.y - OCCHI) : passi.segui(camera.position);
   if (volo) {
     camera.position.y += ((tasti.Space ? 1 : 0) - (tasti.KeyC ? 1 : 0)) * vel * dt;
     camera.position.y = Math.max(camera.position.y, suolo + 1);
@@ -64771,7 +64900,7 @@ function ciclo() {
   vita.aggiorna(dt);
   aggiornaOmbre(); aggiornaNebbia();
   timerLanterne -= dtv;
-  if (timerLanterne <= 0) { aggiornaIlluminazioneUrbana(true); aggiornaAlberiVicini(); aggiornaPiante(); timerLanterne = 0.25; }
+  if (timerLanterne <= 0) { aggiornaIlluminazioneUrbana(); aggiornaAlberiVicini(); aggiornaPiante(); timerLanterne = 0.25; }
   envTimer -= dtv; if (envDirty && envTimer <= 0) { aggiornaEnv(); envTimer = 0.12; }
   sky.position.copy(camera.position); stelle.position.copy(camera.position);
   renderer.info.reset();
@@ -64779,7 +64908,7 @@ function ciclo() {
   // fps e qualità adattiva (una volta, dopo il caricamento)
   fpsN++; fpsT += dtv;
   if (fpsT >= 1) { fps = fpsN/fpsT; fpsN = 0; fpsT = 0; }
-  if (pronto && !autoFatto && !preparazione.attiva && document.visibilityState === 'visible') {
+  if (pronto && passi.pronti && !autoFatto && !preparazione.attiva && document.visibilityState === 'visible') {
     autoT += dtv; if (autoT > 1.5) { autoN++; autoS += dtv; }
     if (autoT > 5) {
       const media = autoS/autoN; autoT = 0; autoN = 0; autoS = 0; autoFatto = true;
@@ -64824,7 +64953,7 @@ function applicaHash() {
 addEventListener('hashchange', applicaHash);
 applicaHash();
 // accesso per prove dalla console (alberi di prova, misure)
-window.V3D = {vita, preparazione, get composer() { return composer; }, get levigata() { return levigata; }, scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, suoloCalpestabile, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: luciUrbane.filter(l => l.intensity > 0).length, factor: fattoreLanterne}), fps: () => fps};
+window.V3D = {vita, passi, bloccato, preparazione, get composer() { return composer; }, get levigata() { return levigata; }, scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, suoloCalpestabile, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: renderer.campoLuce.uCampoForza.value > 0 ? puntiLanterne.length : 0, factor: fattoreLanterne}), fps: () => fps};
 ciclo();
 preparaProgrammi();
 }
