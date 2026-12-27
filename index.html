@@ -34,7 +34,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 #soleTxt{font-size:12px;opacity:.75;margin:2px 0 6px}
 .btns.pic button{min-height:34px;font-size:13px;padding:0 9px}
 #aiuto{font-size:13px;margin:8px 0 0;opacity:.85}
-#murales{font-size:12px;margin:6px 0 0}#fonti{font-size:12px;margin:6px 0 0;opacity:.7}#fonti a{color:inherit}
+#crediti{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;padding:12px 14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);backdrop-filter:blur(12px);font-size:14px}
+#crediti::backdrop{background:rgba(0,0,0,.4)}#crediti a{color:inherit}#crediti p,#crediti ul{margin:0}#crediti ul{padding-left:18px}#crediti li{margin:0 0 5px}
+#crediti .testa{position:sticky;top:0}h2{font:700 18px/1.1 "Libre Caslon Text",Georgia,serif;margin:0;flex:1}h3{font-size:14px;margin:12px 0 3px}
 #barra{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:4px 0 8px}
 #barra i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 #mirino{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px;pointer-events:none;display:none}
@@ -49,12 +51,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 #aiutoTouch{display:none}
 @media(pointer:coarse){#touch{display:block}#aiutoTast{display:none}#aiutoTouch{display:inline}#mirino{display:block!important}}
 @media(pointer:fine){#hud{width:min(336px,calc(100vw - 24px));padding:9px 11px}h1{font-size:18px}button{min-height:32px;font-size:13px;padding:0 9px}.btns{gap:5px}.btns.pic button{min-height:30px;font-size:12.5px;padding:0 8px}#aiuto{font-size:12.5px}}
-@media(max-height:560px){#aiuto,#fonti{display:none}}
+@media(max-height:560px){#aiuto{display:none}}
 </style>
 </head>
 <body>
 <div id="hud" class="chiuso carica">
-  <div class="testa"><h1>Valverde 3D</h1><button id="riduci" class="mini" aria-expanded="false" aria-label="Apri il pannello">+</button></div>
+  <div class="testa"><h1>Valverde 3D</h1><button id="apriCrediti" class="mini" aria-haspopup="dialog" aria-label="Crediti" title="Crediti">©</button><button id="riduci" class="mini" aria-expanded="false" aria-label="Apri il pannello">+</button></div>
   <div id="corpo">
   <p id="stato">Piazza del Santuario · caricamento del modello…</p>
   <div id="barra"><i></i></div>
@@ -76,13 +78,30 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
       <button data-ora="sera">Sera</button>
       <button id="qualita" aria-label="Qualità grafica">Qualità: alta</button>
       <button id="vita" aria-pressed="true">Auto e pedoni: sì</button>
+      <button id="suoni" aria-pressed="true">Suoni: sì</button>
     </div>
   </div>
   <p id="aiuto"><span id="aiutoTast">Clic su <b>Entra</b>, poi mouse per guardare, <b>WASD</b> per muoversi, <b>Maiusc</b> per correre, <b>F</b> volo/a piedi, <b>Spazio/C</b> su/giù in volo, <b>Esc</b> per uscire.</span><span id="aiutoTouch">Joystick sinistro per muoversi, destro per guardare.</span></p>
-  <p id="murales">Murales di Via Nuova: opere del progetto <b>Vanedda Street Art</b>, Valverde, qui ridisegnate per il modello. La donna su fondo viola è firmata Wadara. Murale a pizzo di Via dei Portici: qui ridisegnato, autore da confermare. I diritti restano degli artisti.</p>
-  <p id="fonti">Dati: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (ODbL) · SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi stimati da ortofoto AGEA 2019 e OSM. Piante dell'aiuola e alberi vicini: modelli <a href="https://polyhaven.com">Poly Haven</a> (CC0). Rose, gerani e vasi: <a href="https://sketchfab.com/3d-models/rose-flower-65df7c2d34ca47d4ae0c0e2b91850ee7">rose flower</a> di Makovetkyi Volodymyr, <a href="https://sketchfab.com/3d-models/geranium-game-asset-8dd8f987f9d64dc3a6f17d9e880d0563">Geranium</a> di wilsonghm99, <a href="https://sketchfab.com/3d-models/pelargonium-71204f97cdae44b695b2ce84eba0d014">Pelargonium</a> di Lassi Kaukonen, <a href="https://sketchfab.com/3d-models/pink-flowers-in-a-pot-agisoftnaturechallenge-f825f33dc75b466ab73264cc31088ebb">Pink flowers in a pot</a> di mparz (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modificati); cespugli Poly Haven (CC0).</p>
   </div>
 </div>
+<dialog id="crediti" aria-labelledby="titCrediti">
+  <div class="testa"><h2 id="titCrediti">Crediti</h2><button id="chiudiCrediti" class="mini" aria-label="Chiudi i crediti">✕</button></div>
+  <h3>Murales</h3>
+  <p id="murales">Murales di Via Nuova: opere del progetto <b>Vanedda Street Art</b>, Valverde, qui ridisegnate per il modello. La donna su fondo viola è firmata Wadara. Murale a pizzo di Via dei Portici: qui ridisegnato, autore da confermare. I diritti restano degli artisti.</p>
+  <div id="fonti">
+  <h3>Mappe e dati</h3>
+  <p>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (ODbL). SITR Regione Siciliana: CTR 2000, MDT 2013, ortofoto AGEA 2019. Posizione del sole calcolata; alberi stimati da ortofoto AGEA 2019 e OSM.</p>
+  <h3>Veicoli dei venditori</h3>
+  <ul><li>Ape: <a href="https://sketchfab.com/3d-models/ape-car-piaggio-threewheel-game-ready-8727ae5094694183adf2f04ee1a67685" target="_blank" rel="noopener">Ape Car Piaggio</a> di arca_done, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificata in gelateria</li>
+  <li>Vespa: <a href="https://sketchfab.com/3d-models/1970-vespa-scooter-non-printable-bf97a3f919ed4228b3e76fd61f071e01" target="_blank" rel="noopener">1970 Vespa Scooter</a> di Kristian LaGrange, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificata</li></ul>
+  <h3>Piante</h3>
+  <ul><li><a href="https://sketchfab.com/3d-models/rose-flower-65df7c2d34ca47d4ae0c0e2b91850ee7" target="_blank" rel="noopener">rose flower</a> di Makovetkyi Volodymyr, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificato</li>
+  <li><a href="https://sketchfab.com/3d-models/geranium-game-asset-8dd8f987f9d64dc3a6f17d9e880d0563" target="_blank" rel="noopener">Geranium</a> di wilsonghm99, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificato</li>
+  <li><a href="https://sketchfab.com/3d-models/pelargonium-71204f97cdae44b695b2ce84eba0d014" target="_blank" rel="noopener">Pelargonium</a> di Lassi Kaukonen, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificato</li>
+  <li><a href="https://sketchfab.com/3d-models/pink-flowers-in-a-pot-agisoftnaturechallenge-f825f33dc75b466ab73264cc31088ebb" target="_blank" rel="noopener">Pink flowers in a pot</a> di mparz, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificato</li>
+  <li>Aiuola, alberi vicini e cespugli: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0)</li></ul>
+  </div>
+</dialog>
 <div id="mirino"></div>
 <div id="pos">–</div>
 <pre id="diag" hidden></pre>
@@ -62627,7 +62646,7 @@ return { SMAAPass };
 
 
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
-const REVISIONE = 32;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 33;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
 const MODELLO_PESO = 102150000;           // byte, solo per la barra se manca Content-Length
@@ -63795,6 +63814,7 @@ const cursore = $('ora');
 function impostaOra(h) { ora = Math.min(21, Math.max(6, h)); cursore.value = ora; aggiornaLuce(); }
 cursore.addEventListener('input', () => impostaOra(+cursore.value));
 for (const b of document.querySelectorAll('[data-ora]')) b.onclick = () => impostaOra(PRESET[b.dataset.ora]);
+$('apriCrediti').onclick = () => $('crediti').showModal(); $('chiudiCrediti').onclick = () => $('crediti').close(); $('crediti').onclick = e => { if (e.target === $('crediti')) { const b = $('crediti').getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) $('crediti').close(); } };
 $('riduci').onclick = () => { const c = $('hud').classList.toggle('chiuso'); $('riduci').textContent = c ? '+' : '–'; $('riduci').setAttribute('aria-expanded', String(!c)); $('riduci').setAttribute('aria-label', c ? 'Apri il pannello' : 'Riduci il pannello'); };
 // default: oggi alle 10:30 ora di Roma
 impostaOra(PRESET.mezzogiorno);      // avvio a mezzogiorno, qualita' alta e finestrella chiusa (Cris, 27/12/2026)
@@ -64021,7 +64041,7 @@ const vita = (() => {
     togliSacchi(p);
     for (let i = 0; i < n; i++) { const lato = i % 2 ? 0 : 1, m = new THREE.Mesh(geoSac, mSac[Math.floor(rnd()*mSac.length)]); m.castShadow = true; m.position.set(i > 1 ? .05 : 0, -.12, i > 1 ? .07 : 0); m.scale.setScalar(tra(.85, 1.15)); m.rotation.y = i > 1 ? .25 : 0; p.os[13 + lato].add(m); p.sacchi.push({m, lato}); }
   }
-  const togliSacchi = p => { for (const b of p.sacchi) b.m.removeFromParent(); p.sacchi = []; };
+  const togliSacchi = p => { for (const b of p.sacchi) b.m.removeFromParent(); p.sacchi = []; p.cono = null; };
 
   // --- automobile: scocca per sezioni con passaruota veri, abitacolo vetrato con montanti. z = avanti
   const tab = (T, u) => { let i = 0; while (i < T.length - 2 && u > T[i + 1][0]) i++; const [a, x] = T[i], [b, y] = T[i + 1]; return lerp(x, y, smooth(a, b, u)); };
@@ -64210,7 +64230,8 @@ const vita = (() => {
     let vt = a.vmax, libero = 99; const muso = a.s + a.L/2;
     for (let k = 0, m = 0; k <= 12; k++) { m = muso + k*1.5; if (m > a.per.lung) break; const i = su(a.per, m, v1), vc = a.per.vm[i]; vt = Math.min(vt, Math.sqrt(vc*vc + 2*1.8*k*1.5)); }
     const vicini = [];
-    for (const b of AUTO) if (b.vivo && b !== a && b.pos.distanceTo(a.pos) < 32) for (const t of [-.38, 0, .38]) vicini.push([b.pos.x + b.dir.x*b.L*t, b.pos.z + b.dir.z*b.L*t, b.dir.x*a.dir.x + b.dir.z*a.dir.z < (a.per.stop || b.per.stop ? -.93 : -.3) ? 1.3 : 1.55]);
+    for (const b of AUTO) if (b.vivo && b !== a && b.pos.distanceTo(a.pos) < 32) for (const t of [-.38, 0, .38]) vicini.push([b.pos.x + b.dir.x*b.L*t, b.pos.z + b.dir.z*b.L*t, b.dir.x*a.dir.x + b.dir.z*a.dir.z < (a.per.stop || b.per.stop ? -.93 : -.3) ? 1.3 : a.bus || b.bus ? 1.95 : 1.55]);      // lo scuolabus e' piu' largo: con 1,55 un'auto poteva sfiorarlo mentre rientrava in corsia
+
     for (const p of PED) if (p.vivo && p.pos.distanceTo(a.pos) < 28) { const r = a.ferma > (p.corsia ? 12 : 5) ? (p.v < .1 ? 1.0 : 1.1) : 1.35; vicini.push([p.pos.x, p.pos.z, r], [p.pos.x + p.dir.x*p.v*1.1, p.pos.z + p.dir.z*p.v*1.1, r]); if ((p.attesa > 0 && p.attesa < 9) || (p.corsia && a.ferma < 6)) vicini.push([p.fut.x, p.fut.z, 1.3]); }
     if (aPiedi() && camera.position.distanceTo(a.pos) < 28) vicini.push([camera.position.x, camera.position.z, 1.45]);
     let freccia = 0;
@@ -64410,6 +64431,175 @@ const vita = (() => {
     c.porta.vuole = c.L.some(p => p.fase_ === 'gradini' || p.fase_ === 'entra' || p.pos.distanceTo(c.porta.pos) < 4) ? 1 : 0;
     tBus -= dt; if (tBus <= 0) tBus = ora >= 7 && ora < 19 && parteBus() ? tra(110, 190) : 2;
   }
+  // --- venditore di lupini (Cris, 27/12/2026): Vespa bianca accanto alla colonna con la croce, due contenitori di traverso sulla sella. A riposo sta appoggiato alla
+  // colonna con una suola contro la base e ogni tanto si guarda attorno; quando arriva un cliente (solo adulti) va alla Vespa e riempie un sacchetto con la paletta
+  let LUPINI = null;
+  const V_ = {a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), f: new THREE.Vector3(), q: new THREE.Quaternion(), r: new THREE.Quaternion(), s: new THREE.Quaternion(), GIU: new THREE.Vector3(0, -1, 0)};
+  // porta il polso s (0 destro, 1 sinistro) al punto w del mondo piegando spalla e gomito; la mano resta orientata rispetto al corpo (inclinazione m, in avanti)
+  function porta(p, s, w, m) {
+    const o = p.os, L1 = o[5 + s].position.length(), L2 = o[13 + s].position.length(); o[0].updateMatrixWorld(true);
+    const d = o[1].worldToLocal(V_.a.copy(w)).sub(o[3 + s].position), D = Math.min(Math.max(d.length(), .12), (L1 + L2)*.995); d.normalize();
+    const ca = Math.max(-1, Math.min(1, (L1*L1 + D*D - L2*L2)/(2*L1*D))), polo = V_.b.set(s ? .55 : -.55, -1, -.35); polo.addScaledVector(d, -polo.dot(d)).normalize();
+    const go = V_.c.copy(d).multiplyScalar(L1*ca).addScaledVector(polo, L1*Math.sqrt(1 - ca*ca)), av = d.multiplyScalar(D).sub(go).normalize();
+    o[3 + s].quaternion.setFromUnitVectors(V_.d.copy(o[5 + s].position).normalize(), go.normalize());
+    av.applyQuaternion(V_.q.copy(o[3 + s].quaternion).invert()); o[5 + s].quaternion.setFromUnitVectors(V_.d.copy(o[13 + s].position).normalize(), av);
+    o[5 + s].updateWorldMatrix(true, false); o[5 + s].getWorldQuaternion(V_.q).invert(); p.gr.getWorldQuaternion(V_.r); o[13 + s].quaternion.copy(V_.q.multiply(V_.r).multiply(V_.s.setFromAxisAngle(V_.d.set(1, 0, 0), -m)));
+  }
+  const polso = (p, s, v) => { p.os[13 + s].updateWorldMatrix(true, false); return p.os[13 + s].getWorldPosition(v); };
+  function tendi(p, T, y, dt) { const o = p.os, k = 1 - Math.exp(-dt*3.4); o.forEach((b, i) => { const r = b.rotation; r.x += (T[i][0] - r.x)*k; r.y += (T[i][1] - r.y)*k; r.z += (T[i][2] - r.z)*k; }); o[0].position.y += (y - o[0].position.y)*k; }
+  function posaRiposo(p, dt) {      // schiena alla colonna, piede destro a terra, suola sinistra contro la base
+    const T = p.TR ||= p.os.map(() => [0, 0, 0]), t = p.eta;
+    if ((p.tOcchi = (p.tOcchi ?? 3) - dt) <= 0) { const via_ = Math.abs(p.occhi || 0) < .3 && rnd() < .75; p.occhi = via_ ? (rnd() < .5 ? -1 : 1)*tra(.55, 1.05) : tra(-.15, .15); p.tOcchi = via_ ? tra(1.6, 3.6) : tra(3.5, 8); }
+    T[0] = [-.10, 0, 0]; T[1] = [-.13 + .012*Math.sin(t*1.3), .18*p.occhi, 0]; T[2] = [.20, .72*p.occhi, .03];
+    T[7] = [-.12, -.03, 0]; T[9] = [.03, 0, 0]; T[11] = [.19, 0, 0];                      // gamba tesa, un passo avanti
+    T[8] = [-.63, .10, 0]; T[10] = [1.84, 0, 0]; T[12] = [.46, 0, 0];                     // ginocchio in avanti, suola piatta sulla base
+    T[3] = [.16, 0, -.17]; T[5] = [-.62, 0, .22]; T[13] = [.1, 0, 0]; T[4] = [.16, 0, .17]; T[6] = [-.62, 0, -.22]; T[14] = [.1, 0, 0];      // mani nelle tasche della giacca
+    tendi(p, T, .905, dt);
+  }
+  function creaLupini(o) {
+    const M = (c, x) => new THREE.MeshStandardMaterial({color: c, roughness: .45, envMapIntensity: .7, ...x}), G = new THREE.Group(), e = o.e, u = new THREE.Vector3(e[0], 0, -e[1]), v = new THREE.Vector3(-e[1], 0, -e[0]);
+    const P = k => new THREE.Vector3(o[k][0], o[k][2], -o[k][1]); G.position.copy(P('vespa')); G.rotation.y = Math.atan2(v.x, v.z); G.name = 'Vespa_lupini'; g_.add(G);
+    const omb = m => { m.castShadow = m.receiveShadow = true; return m; }, mL = M(0xf4d58a, {roughness: .4}), HS = .80;      // quota della sella
+    new GLTFLoader().load(rev('modello/vespa.glb'), q => { q.scene.traverse(m => { if (m.isMesh) { omb(m); m.material.envMapIntensity = .45; if (m.material.transparent) m.castShadow = false; } }); q.scene.rotation.y = Math.PI; q.scene.position.z = -.61; G.add(q.scene); }, undefined, () => console.warn('Vespa non caricata'));
+    // contenitori bassi: lato lungo di traverso alla sella (asse x della Vespa)
+    const W = .40, Z = .225, H = .085, sp = .006, r = [0xf2f3f0, 0x3f7fb5].map(c => M(c, {side: THREE.DoubleSide})), pal = M(0xc9352b, {side: THREE.DoubleSide});
+    const semi = new THREE.SphereGeometry(1, 7, 5), N = 330, mx = new THREE.Matrix4(), qr = new THREE.Quaternion(), eu = new THREE.Euler();
+    const mucchio = (w, z, n, y, rr = .0085) => { const I = new THREE.InstancedMesh(semi, mL, n), c = new THREE.Color(); for (let i = 0; i < n; i++) { const x = tra(-1, 1), k = tra(-1, 1), s = rr*tra(.85, 1.15); mx.compose(v1.set(x*(w/2 - rr), y + .012*(1 - x*x)*(1 - k*k) + tra(-.004, .004), k*(z/2 - rr)), qr.setFromEuler(eu.set(tra(-.5, .5), tra(0, 6), tra(-.5, .5))), v2.set(s, s*.58, s*.92)); I.setMatrixAt(i, mx); I.setColorAt(i, c.setHSL(tra(.118, .138), tra(.72, .88), tra(.60, .72))); } I.receiveShadow = true; I.computeBoundingSphere(); return I; };
+    const vasche = [-.235, -.475].map((z, i) => { const b = new THREE.Group(), pz = (a, h, c, x, y, k) => { const m = omb(new THREE.Mesh(new THREE.BoxGeometry(a, h, c), r[i])); m.position.set(x, y, k); b.add(m); };
+      pz(W, sp, Z, 0, sp/2, 0); for (const s of [-1, 1]) { pz(W, H, sp, 0, H/2, s*(Z - sp)/2); pz(sp, H, Z, s*(W - sp)/2, H/2, 0); pz(W + .022, .007, .014, 0, H, s*(Z/2 + .004)); pz(.014, .007, Z + .022, s*(W/2 + .004), H, 0); }
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(W - .012, Z - .012).rotateX(-Math.PI/2), mL); f.position.y = H - .024; f.receiveShadow = true; b.add(f); b.lup = mucchio(W - .014, Z - .014, N, H - .021); b.add(b.lup); b.position.set(0, i ? .791 : .805, z); if (!i) b.rotation.x = -.12;      /* la sella sale verso la coda */ G.add(b); return b; });
+    // paletta concava: conca a mezzo guscio con manico; l'origine e' dove la stringe la mano
+    const conca = new THREE.SphereGeometry(1, 14, 7, 0, Math.PI*2, Math.PI/2, Math.PI/2).scale(.040, .030, .066), paletta = new THREE.Group(), cu = omb(new THREE.Mesh(conca, pal)), ma = omb(new THREE.Mesh(new THREE.CapsuleGeometry(.0085, .105, 3, 8).rotateX(Math.PI/2), pal)), carico = mucchio(.062, .100, 34, -.004);
+    cu.position.set(0, 0, .135); ma.position.set(0, .004, .03); carico.position.copy(cu.position); carico.visible = false; paletta.add(cu, ma, carico); paletta.carico = carico;
+    const tr = new THREE.MeshPhysicalMaterial({color: 0xf4faff, transparent: true, opacity: .24, roughness: .12, envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false});
+    const mSac_ = (() => { const m = Maglia(), R = [[0, .030, .008], [-.03, .036, .016], [-.07, .045, .026], [-.13, .050, .032], [-.168, .044, .026], [-.175, .02, .012]].map(([y, a, b]) => ell(0, y, 0, a, b, 14)); anelli(m, R, [1, 1, 1], null, [false, true]); return geo(m); })();
+    const pieno = (() => { const m = Maglia(), R = [[0, .02, .012], [.008, .041, .024], [.045, .046, .029], [.085, .040, .024], [.095, .015, .01]].map(([y, a, b]) => ell(0, y, 0, a, b, 14)).reverse(); anelli(m, R, [1, 1, 1], null); return geo(m); })();
+    const creaSacchetto = () => { const g = new THREE.Group(), b = new THREE.Mesh(mSac_, tr), l = new THREE.Mesh(pieno, mL), I = mucchio(.070, .042, 26, 0, .008); b.renderOrder = 3; l.position.y = -.172; I.visible = l.visible = false; g.add(b, l, I); g.riempi = q => { l.visible = I.visible = q > 0; l.scale.set(1, Math.max(.05, q), 1); I.position.y = -.172 + .088*q; }; return g; };
+    // rotolo di sacchetti nuovi appeso al gancio dietro lo scudo
+    const v_ = creaPedone({pelle: 0xb9835f, sopra: 0x8a7a5c, sotto: 0x55657c, capelli: 0x9a958e, scarpe: 0x2b211b, h: 1.72}); Object.assign(v_, {vivo: true, seme: 4, eta: 0, v: 0, foga: 0, ruolo: 'venditore', occhi: 0});
+    { const co = Maglia(), te = () => [2, 1, 0, 0], K = lin(0x7d4a46), K2 = lin(0x6b403d); anelli(co, [[1.688, .083, .101, -.010], [1.720, .085, .103, -.009], [1.752, .080, .096, -.010], [1.780, .063, .076, -.013], [1.798, .036, .044, -.016], [1.804, .008, .010, -.017]].map(([y, a, b, z]) => ell(0, y, z, a, b, 18)), K, te);
+      const vis = [[.060, 1.700, .078], [.095, 1.702, .074], [.128, 1.699, .062], [.150, 1.694, .044], [.162, 1.690, .018]].map(([z, y, a]) => Array.from({length: 12}, (_, i) => { const w = i/12*Math.PI*2, x = Math.cos(w)*a; return [x, y + Math.sin(w)*.004 - x*x*2.2, z]; })); anelli(co, vis, K2, te);      // cappello con visiera rosso spento
+      const c = new THREE.SkinnedMesh(geo(co), matPed); c.castShadow = true; c.frustumCulled = false; c.bind(v_.os[0].parent.skeleton, v_.os[0].parent.bindMatrix); v_.os[0].parent.parent.add(c); }
+    v_.pos.copy(P('riposo')); v_.gr.rotation.y = Math.atan2(v.x, v.z); v_.gr.visible = true; for (let i = 0; i < 60; i++) posaRiposo(v_, .1);
+    paletta.position.set(.06, HS + .083, -.40); paletta.rotation.set(.5, .5, 0); G.add(paletta);
+    LUPINI = {ruolo: 'lupini', o, G, vasche, paletta, creaSacchetto, v: v_, stato: 'riposo', t: 0, tCli: tra(6, 12), coda: [], vie: o.vie.map((p, i) => percorso({nome: 'lupini' + i, p})), P: {riposo: P('riposo'), serve: P('serve'), cliente: P('cliente'), coda: P('coda')}, yR: Math.atan2(v.x, v.z), yS: Math.atan2(u.x, u.z), yC: Math.atan2(-u.x, -u.z), mani: [new THREE.Vector3(), new THREE.Vector3()], u, vd: v, HS, venduti: 0, prese: [0, 0]};
+  }
+  const suVespa = (x, y, z, w) => LUPINI.G.localToWorld(w.set(x, y, z));
+  // banchi di strada (lupini, gelati): arrivo dei clienti adulti e coda
+  function nuovoAlBanco(l, subito) {
+    if (l.coda.length > 1) return false; const per = l.vie[Math.floor(rnd()*l.vie.length)], pp = liberi(); if (!pp.length) return false; if (!subito) { su(per, 0, v1); if (inVista(v1, 75)) return false; }
+    const p = pp[Math.floor(rnd()*pp.length)], c = {p, stato: 'arriva', t: 0}; p.seme = rnd()*9; incammina([p], per, 1, subito ? Math.max(0, per.lung - 14) : 0, l.ruolo); p.di = c; p.v = p.vmax; l.coda.push(c); p.arrivo = () => { p.fermo = true; c.stato = 'coda'; }; muoviPed(p, 0); return true;
+  }
+  const nuovoLupini = subito => nuovoAlBanco(LUPINI, subito), nuovoGelati = subito => nuovoAlBanco(GELATI, subito);
+  function muoviCoda(l, dt, parla, prende) {      // il primo si mette davanti al banco, il secondo aspetta il turno; prende(w) = punto dove allungare la mano, se il venditore porge
+    const p = l.v; l.coda = l.coda.filter(c => c.p.vivo && c.p.di === c);
+    l.coda.forEach((c, i) => { const q = c.p; if (c.stato === 'arriva') return;
+      if (c.stato === 'coda') { const primo = !l.coda.slice(0, i).some(b => b.stato !== 'via') , o = primo ? l.P.cliente : l.P.coda; if (c.o !== o) { c.o = o; c.li = false; q.v = 0; }
+        if (!c.li) c.li = vaiA(q, o.x, o.y, o.z, dt); else { q.eta += dt; gira(q, primo ? l.yC : Math.atan2(l.G.position.x - q.pos.x, l.G.position.z - q.pos.z), dt); posaFerma(q, dt, 0, false, 0); if (primo) c.stato = 'davanti'; } }
+      else if (c.stato === 'davanti') { q.eta += dt; gira(q, l.yC, dt); posaFerma(q, dt, 0, parla, angolo(q.gr.rotation.y, Math.atan2(p.pos.x - q.pos.x, p.pos.z - q.pos.z))*.6);
+        if (prende) { const k = smooth(0, .8, l.t); prende(V_.d); const w = c.w ||= new THREE.Vector3(); w.copy(V_.d); if (!c.m) { c.m = polso(q, 0, new THREE.Vector3()); } c.m.lerp(w, 1 - Math.exp(-dt*(2 + 6*k))); porta(q, 0, c.m, .9); } }
+      else if (c.stato === 'si avvia') { const per = c.per; su(per, per.lung, v1); if (vaiA(q, v1.x, v1.y, v1.z, dt)) { incammina([q], per, -1, per.lung, l.ruolo); q.lat = 0; q.arrivo = () => { q.verso = -1; }; c.stato = 'via'; } } });
+    l.coda = l.coda.filter(c => c.stato !== 'via');
+  }
+  const GESTI = [['alto', .55], ['tuffa', .45], ['alza', .55], ['sopra', .60], ['versa', .55]];
+  function muoviLupini(dt) {
+    const l = LUPINI; if (!l) return; const p = l.v, apre = ora >= 8 && ora < 21; p.eta += dt;
+    if (l.stato === 'riposo' && !l.coda.length) { l.G.visible = p.gr.visible = p.vivo = apre; }
+    if (apre && p.vivo && (l.tCli -= dt) <= 0) l.tCli = nuovoLupini() ? tra(22, 60) : 3;
+    muoviCoda(l, dt, l.stato === 'saluta' || l.stato === 'apre il sacchetto', l.stato === 'porge' && (w => suVespa(-.06, l.HS + .33, -.36, w)));
+    const c = l.coda.find(q => q.stato === 'davanti'), viene = l.coda.some(q => q.stato !== 'si avvia' && (q.stato !== 'arriva' || q.p.pos.distanceTo(l.P.cliente) < 5)), lon = p.pos.distanceToSquared(camera.position) > 70*70, passaA = (s, t) => { l.stato = s; l.t = t || 0; };
+    if (l.stato === 'riposo') { if (!lon) { p.pos.lerp(l.P.riposo, 1 - Math.exp(-dt*3)); gira(p, l.yR, dt); posaRiposo(p, dt); } if (viene) passaA('si stacca', .7); return; }
+    if (l.stato === 'si stacca') { posaFerma(p, dt, 0, false, 0); p.pos.addScaledVector(l.vd, .28*dt); if ((l.t -= dt) <= 0) { p.v = 0; passaA('va alla Vespa'); } return; }
+    if (l.stato === 'va alla Vespa') { if (vaiA(p, l.P.serve.x, l.P.serve.y, l.P.serve.z, dt)) passaA('saluta', 1); return; }
+    if (l.stato === 'torna') { const o = l.P.riposo; if (vaiA(p, o.x + l.vd.x*.16, o.y, o.z + l.vd.z*.16, dt)) passaA('si gira'); return; }
+    if (l.stato === 'si gira') { gira(p, l.yR, dt); posaFerma(p, dt, 0, false, 0); if (Math.abs(angolo(p.gr.rotation.y, l.yR)) < .06) { p.occhi = 0; p.tOcchi = 2; passaA('riposo'); } return; }
+    // alla Vespa: busto un poco chinato, mani guidate verso i punti veri dei contenitori e del sacchetto
+    if (p.chinato) { p.os[1].rotation.x -= p.chinato[0]; p.os[2].rotation.x -= p.chinato[1]; p.chinato = null; }
+    gira(p, l.yS, dt); posaFerma(p, dt, 0, l.stato === 'saluta', c ? angolo(p.gr.rotation.y, Math.atan2(c.p.pos.x - p.pos.x, c.p.pos.z - p.pos.z)) : 0);
+    if (l.stato === 'saluta') { if ((l.t -= dt) <= 0) { if (c) { l.sac = l.creaSacchetto(); l.dosi = 3 + Math.floor(rnd()*2); l.fatte = 0; l.quale = rnd() < .5 ? 0 : 1; l.g = 0; l.tg = 0; polso(p, 0, l.mani[0]); polso(p, 1, l.mani[1]); l.inHand = false; passaA('apre il sacchetto', 0); } else if (!viene) passaA('torna'); else l.t = .4; } return; }
+    const os = p.os, chino = l.stato === 'riempie' ? .30 : .16; p.chino = lerp(p.chino || 0, chino, Math.min(1, dt*4)); os[1].rotation.x += p.chino; os[2].rotation.x += .20; p.chinato = [p.chino, .20];
+    const B = l.vasche[l.quale || 0].position, A = l.A ||= new THREE.Vector3(), S = l.S_ ||= new THREE.Vector3(), segui = (s, w, f) => l.mani[s].lerp(w, 1 - Math.exp(-dt*f)); l.t += dt;
+    suVespa(.06, l.HS + .30, B.z > -.3 ? -.18 : -.50, S);                      // sacchetto tenuto dalla mano sinistra, accanto al contenitore scelto
+    S.copy(suVespa(.10, l.HS + .30, -.17, S));
+    let mP = .9, inc = .1;
+    if (l.stato === 'apre il sacchetto') { segui(1, S, 5); suVespa(.16, l.HS + .19, l.paletta.parent === l.G ? l.paletta.position.z : B.z, A); segui(0, A, 5);
+      if (l.t > .5 && !l.sac.parent) { os[14].add(l.sac); l.sac.position.set(0, -.085, .015); } if (l.t > 1.2) { const g = l.paletta; os[13].add(g); g.position.set(0, -.075, .02); l.inHand = true; l.g = 0; l.tg = 0; passaA('riempie'); } }
+    else if (l.stato === 'riempie') { const [n, d] = GESTI[l.g], x = l.mx ||= tra(-.09, .07); l.tg += dt;
+      if (n === 'alto') { suVespa(x + .16, l.HS + .235, B.z, A); inc = .35; } else if (n === 'tuffa') { suVespa(x + .13, l.HS + .150, B.z, A); inc = .55; } else if (n === 'alza') { suVespa(x + .13, l.HS + .26, B.z, A); inc = -.10; }
+      else if (n === 'sopra') { suVespa(.24, l.HS + .37, -.235, A); inc = -.05; } else { suVespa(.24, l.HS + .37, -.225, A); inc = 1.15; }
+      segui(0, A, n === 'tuffa' ? 9 : 7); segui(1, S, 5); if (n === 'tuffa' && l.tg > d*.75) l.paletta.carico.visible = true; if (n === 'versa' && l.tg > d*.55 && l.paletta.carico.visible) { l.paletta.carico.visible = false; l.fatte++; l.prese[l.quale]++; l.sac.riempi(l.fatte/l.dosi); }
+      if (l.tg >= d) { l.tg = 0; l.g++; if (l.g >= GESTI.length) { l.g = 0; l.mx = tra(-.09, .07); if (l.fatte >= l.dosi) passaA('porge'); else if (rnd() < .4) l.quale = 1 - l.quale; } } }
+    else if (l.stato === 'porge') { suVespa(.02, l.HS + .33, -.33, A); segui(1, A, 4); suVespa(.20, l.HS + .20, -.36, S); segui(0, S, 4);
+      if (l.t > 1.7) { if (c) { const lato = 0, q = c.p; l.sac.removeFromParent(); l.sac.position.set(0, -.085, .01); q.os[13].add(l.sac); q.sacchi.push({m: l.sac, lato}); l.venduti++; c.stato = 'si avvia'; c.per = l.vie[Math.floor(rnd()*l.vie.length)]; q.v = 0; } else l.sac.removeFromParent(); l.sac = null; passaA('posa la paletta'); } }
+    else if (l.stato === 'posa la paletta') { suVespa(.16, l.HS + .17, B.z, A); segui(0, A, 5); polso(p, 1, S); suVespa(.32, l.HS + .02, -.20, S); segui(1, S, 4); inc = .5; if (l.t > .9) { const g = l.paletta; l.G.add(g); g.position.set(.05, l.HS + .083, B.z); g.rotation.set(.5, -.9, 0); l.inHand = false; passaA('saluta', .8); } }
+    if (l.stato !== 'saluta') { porta(p, 0, l.mani[0], mP); porta(p, 1, l.mani[1], l.stato === 'porge' ? 1.1 : .9); }
+    if (l.inHand) { l.inc = lerp(l.inc || 0, inc, Math.min(1, dt*9)); l.paletta.rotation.set(mP + l.inc, 0, 0); } if (l.sac && l.sac.parent) l.sac.rotation.x = l.stato === 'porge' ? 1.1 : .9;
+  }
+  // --- Ape dei gelati: ferma in piazza dal lato del Corso. x locale = verso il gelataio, z = verso il muso
+  let GELATI = null;
+  const GUSTI = [0x7a4a2e, 0xcfa06c, 0xa4ba68, 0xf6eec4, 0xe2606a, 0xf0e2cc], POZ = [.02, .38].flatMap(x => [-.24, -.60, -.96].map(z => [x, z])), YB = 1.178;
+  function creaGelati(o) {
+    const G = new THREE.Group(), f = o.f, vd = new THREE.Vector3(f[0], 0, -f[1]), u = new THREE.Vector3(-f[1], 0, -f[0]), P = k => new THREE.Vector3(o[k][0], o[k][2], -o[k][1]);
+    G.position.copy(P('ape')); G.rotation.y = Math.atan2(vd.x, vd.z); G.name = 'Ape_gelati'; g_.add(G); const M = (c, x) => new THREE.MeshStandardMaterial({color: c, roughness: .45, envMapIntensity: .7, ...x}), omb = m => { m.castShadow = m.receiveShadow = true; return m; }, coperchi = [];
+    new GLTFLoader().load(rev('modello/ape_gelati.glb'), q => { let cop = null; q.scene.traverse(m => { if (m.isMesh) { omb(m); m.material.envMapIntensity = .5; if (m.material.transparent) { m.castShadow = false; m.material.depthWrite = false; } if (m.material.name === 'ape_coperchio') cop = m; } });
+      if (cop) { cop.removeFromParent(); POZ.forEach(([x, z]) => { const m = omb(new THREE.Mesh(cop.geometry, cop.material)); m.position.set(x, YB, z); G.add(m); coperchi.push(m); }); } G.add(q.scene); }, undefined, () => console.warn('Ape non caricata'));
+    // spatola piatta: l'origine e' dove la stringe la mano, la lama e' in avanti (+z)
+    const spatola = new THREE.Group(), ma = omb(new THREE.Mesh(new THREE.CapsuleGeometry(.009, .10, 3, 8).rotateX(Math.PI/2), M(0xf0efe9))), la = omb(new THREE.Mesh(new THREE.BoxGeometry(.042, .004, .13), M(0xd8dadd, {metalness: .8, roughness: .3}))), pal = omb(new THREE.Mesh(new THREE.SphereGeometry(.026, 10, 7).scale(1, .62, 1.35), M(0xffffff, {roughness: .7})));
+    ma.position.z = .03; la.position.z = .14; pal.position.set(0, .012, .17); pal.visible = false; spatola.add(ma, la, pal); spatola.pal = pal;
+    const gC = (() => { const m = Maglia(), R = [[-.115, .003], [-.02, .024], [0, .029], [.004, .031], [.012, .031], [.012, .026]].map(([y, a]) => ell(0, y, 0, a, a, 14)); anelli(m, R, [1, 1, 1], null, [true, true]); return geo(m); })(), mC = M(0xc98d4e, {roughness: .8}), gP = new THREE.SphereGeometry(1, 14, 10), mG = GUSTI.map(c => M(c, {roughness: .65}));
+    { const q = gP.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), k = 1 + .07*Math.sin(7*y + 2*Math.atan2(z, x)); q.setXYZ(i, x*k, y, z*k); } gP.computeVertexNormals(); }
+    const creaCono = gusti => { const g = new THREE.Group(); g.add(omb(new THREE.Mesh(gC, mC))); g.palle = gusti.map((k, i) => { const m = omb(new THREE.Mesh(gP, mG[k])); m.visible = false; m.position.set(i ? .008 : 0, .030 + .040*i, 0); g.add(m); return m; }); return g; };
+    const v_ = creaPedone({pelle: 0xc79a78, sopra: 0xe9e7e1, sotto: 0x39424f, capelli: 0x3a2c22, scarpe: 0x2a2a2c, h: 1.75}); Object.assign(v_, {vivo: true, seme: 3, eta: 0, v: 0, foga: 0, ruolo: 'venditore', occhi: 0});
+    { const co = Maglia(), te = () => [2, 1, 0, 0]; anelli(co, [[1.700, .080, .100, -.010], [1.716, .083, .104, -.010], [1.717, .080, .101, -.010], [1.765, .066, .100, -.010], [1.800, .030, .092, -.010], [1.803, .006, .080, -.010]].map(([y, a, b, z]) => ell(0, y, z, a, b, 18)), lin(0xf2f0ea), te);      // bustina bianca
+      const c = new THREE.SkinnedMesh(geo(co), matPed); c.castShadow = true; c.frustumCulled = false; c.bind(v_.os[0].parent.skeleton, v_.os[0].parent.bindMatrix); v_.os[0].parent.parent.add(c); }
+    v_.pos.copy(P('serve')); v_.gr.position.copy(v_.pos); v_.gr.rotation.y = Math.atan2(-u.x, -u.z); v_.gr.visible = true; for (let i = 0; i < 60; i++) posaFerma(v_, .1, 0, false, 0);
+    v_.gr.updateMatrixWorld(true); const fi = new THREE.Group(), mF = M(0xdfe2e5, {metalness: .9, roughness: .2}), ca = new THREE.Mesh(new THREE.CylinderGeometry(.011, .011, .018, 14).rotateZ(Math.PI/2), mF), be = new THREE.Mesh(new THREE.BoxGeometry(.014, .008, .034), mF); ca.position.set(0, -.006, .036); be.position.z = .014; fi.add(ca, be); fi.position.copy(v_.os[2].worldToLocal(v_.gr.localToWorld(new THREE.Vector3(0, 1.545*v_.h/1.755, .098)))); fi.visible = false; v_.os[2].add(fi);
+    GELATI = {ruolo: 'gelati', o, G, coperchi, spatola, creaCono, fischietto: fi, v: v_, stato: 'riposo', t: 0, tCli: tra(8, 16), tFis: tra(5, 9), coda: [], vie: o.vie.map((p, i) => percorso({nome: 'gelati' + i, p})), P: {serve: P('serve'), cliente: P('cliente'), coda: P('coda')}, yS: Math.atan2(-u.x, -u.z), yC: Math.atan2(u.x, u.z), mani: [new THREE.Vector3(), new THREE.Vector3()], w: [new THREE.Vector3(), new THREE.Vector3()], venduti: 0, richiami: 0};
+    spatola.position.set(.62, 1.27, -.78); spatola.rotation.set(-1.45, 0, 0); G.add(spatola);
+  }
+  // la preparazione e' una lista di gesti: m = dove va il polso destro (x, y, z dell'Ape), d = durata, inc = inclinazione della spatola, cop = coperchio in mano, fine = cosa succede alla fine
+  function gestiGelato(l) {
+    const A = Math.floor(rnd()*3), due = rnd() < .65, B = (A + 1 + Math.floor(rnd()*2)) % 3, scelti = due ? [3 + A, B] : [rnd() < .6 ? 3 + A : A], L = [], X = .15, accanto = k => { const j = k % 3; return k - j + (j === 1 ? 0 : 1); };
+    const togli = (k, chiudi) => { const [x, z] = POZ[k], [x2, z2] = POZ[accanto(k)], a = [x + X, YB + .15, z], b = [x2 + X, YB + .24, z2], [da, ad] = chiudi ? [b, a] : [a, b]; L.push({m: da, d: .5}, {m: [(a[0] + b[0])/2, YB + .32, (z + z2)/2], d: .35, cop: k}, {m: ad, d: .4, cop: k, fine: () => { const c = l.coperchi[k]; if (c) { if (chiudi) { c.position.set(x, YB, z); c.rotation.set(0, 0, 0); } else { c.position.set(x2, YB + .088, z2); c.rotation.set(.10, 0, .06); } } }}); };
+    l.cono = l.creaCono(scelti); L.push({m: [.80, 1.36, -.70], d: .9, prendi: true});
+    scelti.forEach(k => togli(k, false)); L.push({m: [.74, 1.42, -.78], d: .5, fine: () => { l.v.os[13].add(l.spatola); l.spatola.position.set(0, -.075, .02); l.inMano = true; }});
+    scelti.forEach((k, i) => { const [x, z] = POZ[k], n = 2; for (let j = 0; j < n; j++) L.push({m: [x + .20, YB + .19, z], d: .4, inc: .5}, {m: [x + .17, YB + .115, z + (j ? .03 : -.03)], d: .45, inc: .75, fine: () => { l.spatola.pal.material.color.set(GUSTI[k]); l.spatola.pal.visible = true; }}, {m: [x + .22, YB + .24, z], d: .35, inc: .1},
+      {m: [.70, 1.46, -.46], d: .5, inc: .1}, {m: [.69, 1.45, -.41], d: .4, inc: .35, fine: () => { l.spatola.pal.visible = false; const b = l.cono.palle[i]; b.visible = true; b.scale.set(.033, .028, .033).multiplyScalar(j ? 1 : .72); }}); });
+    L.push({m: [.74, 1.42, -.78], d: .5, inc: -.4, fine: () => { l.G.add(l.spatola); l.spatola.position.set(.62, 1.27, -.78); l.spatola.rotation.set(-1.45, 0, 0); l.inMano = false; }}); scelti.forEach(k => togli(k, true)); return L;
+  }
+  function muoviGelati(dt) {
+    const l = GELATI; if (!l) return; const p = l.v, apre = ora >= 10 && ora < 22; p.eta += dt;
+    if (l.stato === 'riposo' && !l.coda.length) l.G.visible = p.gr.visible = p.vivo = apre;
+    if (apre && p.vivo && l.coperchi.length && (l.tCli -= dt) <= 0) l.tCli = nuovoGelati() ? tra(25, 65) : 3;
+    const suApe = (a, w) => l.G.localToWorld(w.set(a[0], a[1], a[2]));
+    muoviCoda(l, dt, l.stato === 'saluta', l.stato === 'porge' && (w => suApe([-.60, 1.40, -.50], w)));
+    for (const q of PED) if (q.vivo && q.cono && q.sacchi.length) {      // passeggia col cono in mano, ogni tanto lo assaggia; il gelato cala e finisce
+      const g = q.cono, s = q.h/1.755; g.t += dt; const m = Math.max(0, Math.sin(g.t*.9 + q.seme)) ** 3; if (g.t > 75) { togliSacchi(q); q.cono = null; continue; } g.palle.forEach((b, i) => { b.scale.setScalar(.032*(1 - .85*sat(g.t/70 - (i ? 0 : .15)))); });
+      if (q.pos.distanceToSquared(camera.position) < 70*70) { q.gr.updateMatrixWorld(true); q.gr.localToWorld(V_.f.set(-.15 + .08*m, (1.20 + .13*m)*s, .27)); porta(q, 0, V_.f, 1.1); g.rotation.x = 1.1; } } else if (q.cono) q.cono = null;
+    const c = l.coda.find(q => q.stato === 'davanti'), viene = l.coda.some(q => q.stato !== 'si avvia' && (q.stato !== 'arriva' || q.p.pos.distanceTo(l.P.cliente) < 5)), lon = p.pos.distanceToSquared(camera.position) > 70*70, passaA = (s, t) => { l.stato = s; l.t = t || 0; }, [A, S] = l.w;
+    if (p.chinato) { p.os[1].rotation.x -= p.chinato; p.chinato = 0; } l.fischietto.visible = l.stato === 'richiamo';
+    if (l.stato === 'riposo') { if ((p.tOcchi = (p.tOcchi ?? 3) - dt) <= 0) { p.occhi = rnd() < .6 ? tra(-1, 1) : 0; p.tOcchi = tra(2.5, 6); }
+      if (!lon) { gira(p, l.yS + .5*p.occhi, dt); posaFerma(p, dt, 0, false, p.occhi*.8); } if (viene) passaA('saluta', 1.2); else if (apre && p.vivo && (l.tFis -= dt) <= 0) { polso(p, 0, l.mani[0]); passaA('richiamo'); l.suonato = false; } return; }
+    gira(p, l.yS, dt); posaFerma(p, dt, 0, l.stato === 'saluta', c ? angolo(p.gr.rotation.y, Math.atan2(c.p.pos.x - p.pos.x, c.p.pos.z - p.pos.z)) : 0); l.t += l.stato === 'saluta' ? -dt : dt;
+    if (l.stato === 'richiamo') { const s = p.h/1.755; p.gr.localToWorld(A.set(-.002, 1.420*s, .172)); l.mani[0].lerp(A, 1 - Math.exp(-dt*6)); porta(p, 0, l.mani[0], 2.75); if (l.t > .8 && !l.suonato) { l.suonato = true; l.richiami++; richiamo(p.pos); } if (l.t > 3.3) { l.tFis = tra(40, 85); passaA('riposo'); } return; }
+    if (l.stato === 'saluta') { if (l.t <= 0) { if (c && l.coperchi.length) { l.gesti = gestiGelato(l); l.g = l.tg = 0; polso(p, 0, l.mani[0]); polso(p, 1, l.mani[1]); passaA('prepara'); } else if (!viene) { l.tFis = tra(25, 60); passaA('riposo'); } else l.t = .4; } return; }
+    let chino = .10, inc = .1; const segui = (s, w, f) => l.mani[s].lerp(w, 1 - Math.exp(-dt*f));
+    if (l.stato === 'prepara') { const e = l.gesti[l.g]; inc = e.inc ?? .1; suApe(e.m, A); segui(0, A, 8); chino = Math.max(.06, Math.min(.44, .44 - (e.m[0] - .17)*.8)); l.tg += dt;
+      if (e.prendi && l.g === 0) { suApe([.70, 1.52, -.22], S); if (l.tg > .55 && !l.cono.parent) { p.os[14].add(l.cono); l.cono.position.set(0, -.085, .02); } } else suApe([.73, 1.33, -.32], S);      // la sinistra prende il cono dalla pila e lo tiene
+      segui(1, S, 6); if (l.tg >= e.d) { e.fine && e.fine(); l.tg = 0; if (++l.g >= l.gesti.length) { l.mOff = l.mani[1].clone(); passaA('porge'); } } }
+    else { suApe([.30, 1.46, -.50], A); segui(1, A, 5); suApe([.80, 1.24, -.72], S); segui(0, S, 4); chino = .34;
+      if (l.t > 1.7) { if (c) { const q = c.p, g = l.cono; g.removeFromParent(); g.position.set(0, -.085, .02); q.os[13].add(g); q.sacchi.push({m: g, lato: 0}); g.t = 0; q.cono = g; l.venduti++; c.stato = 'si avvia'; c.per = l.vie[Math.floor(rnd()*l.vie.length)]; q.v = 0; } else l.cono.removeFromParent(); l.cono = null; passaA('saluta', .9); return; } }
+    p.chino = lerp(p.chino || 0, chino, Math.min(1, dt*5)); p.os[1].rotation.x += p.chino; p.chinato = p.chino; porta(p, 0, l.mani[0], .9); porta(p, 1, l.mani[1], 1.1);
+    const e = l.stato === 'prepara' && l.gesti[l.g]; if (e && e.cop != null) { l.G.worldToLocal(polso(p, 0, V_.f)); l.coperchi[e.cop].position.set(V_.f.x - .15, V_.f.y - .15, V_.f.z); l.coperchi[e.cop].rotation.set(0, 0, 0); }
+    if (l.inMano) { l.inc = lerp(l.inc || 0, inc, Math.min(1, dt*9)); l.spatola.rotation.set(.9 + l.inc, 0, 0); } if (l.cono && l.cono.parent) l.cono.rotation.x = 1.1;
+  }
+  // richiamo del gelataio: i browser permettono l'audio solo dopo un tocco o un tasto; il volume cala con la distanza
+  let audio = null, suoni = true;
+  for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => { if (audio) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; audio = {ctx: new C(), buf: null}; fetch(rev('modello/richiamo.mp3')).then(r => r.arrayBuffer()).then(b => audio.ctx.decodeAudioData(b)).then(b => { audio.buf = b; }).catch(q => console.warn('richiamo non caricato', q)); }, {passive: true});
+  function richiamo(pos) {
+    if (!suoni || !attiva || !audio || !audio.buf || document.hidden) return; const d = pos.distanceTo(camera.position); if (d > 160) return;
+    const x = audio.ctx, s = x.createBufferSource(), g = x.createGain(); s.buffer = audio.buf; g.gain.value = .45*Math.pow(6/Math.max(6, d), .9); let n = g; if (x.createStereoPanner) { const q = x.createStereoPanner(); camera.getWorldDirection(v2); const a = Math.atan2(pos.x - camera.position.x, pos.z - camera.position.z) - Math.atan2(v2.x, v2.z); q.pan.value = -.7*Math.sin(a); g.connect(q); n = q; } s.connect(g); n.connect(x.destination); s.start(); return true;
+  }
   function passo(dt) {
     const m = max(), at = attivita(), nA = AUTO.filter(a => a.vivo && !a.bus && !(a.tPark > 0)).length, nP = PED.filter(a => a.vivo && a.ruolo === 'passa').length;
     tAuto -= dt; if (tAuto <= 0) tAuto = nA < m.auto && parteAuto() ? tra(9, 24)/at : 1.5;
@@ -64423,10 +64613,11 @@ const vita = (() => {
     for (let i = CLIENTI.length - 1; i >= 0; i--) if (muoviCliente(CLIENTI[i], dt)) CLIENTI.splice(i, 1);
     for (let i = AUTISTI.length - 1; i >= 0; i--) if (muoviAutista(AUTISTI[i], dt)) AUTISTI.splice(i, 1);
     for (const a of AUTO) if (a.vivo) { a.ap += (a.vuole - a.ap)*(1 - Math.exp(-dt*5)); a.vano.visible = a.ap > .02; if (a.bus) a.porta.position.set(-.07*sat(a.ap*5), 0, -.90*a.ap); else { a.porta.visible = a.vano.visible; a.porta.rotation.y = -1.2*a.ap; } }
-    muoviScuola(dt);
+    muoviScuola(dt); muoviLupini(dt);
     for (const n of SCUOLA ? [...NEGOZI, SCUOLA.porta] : NEGOZI) { n.ap += (n.vuole - n.ap)*(1 - Math.exp(-dt*4)); n.gr.visible = n.ap > .02; n.anta.rotation.y = 1.45*n.ap; }
     for (const p of PED) if (p.vivo && !p.capo && !p.fermo) muoviPed(p, dt);
     for (const p of PED) if (p.vivo && p.capo && !p.fermo) { if (!p.capo.vivo) p.capo = null; muoviPed(p, dt); }
+    muoviGelati(dt);      // dopo le pose: chi passeggia col cono lo tiene in mano
   }
   function vista() { camera.updateMatrixWorld(); frus.setFromProjectionMatrix(mPV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
   return {
@@ -64439,6 +64630,7 @@ const vita = (() => {
         for (let i = 0; i < 16; i++) { const o = FOGGE[(i*5 + 2) % FOGGE.length]; PED.push(creaPedone({...o, sopra: SOPRA[i % SOPRA.length], capelli: CAP[(i*5 + 1) % CAP.length], h: o.h + ((i % 5) - 2)*.015})); } } pronta = true; vista();
       (dati.panche || []).forEach(b => PANCHE.push({p: b.p, pos: new THREE.Vector3(b.p[0], b.p[2], -b.p[1]), vie: b.vie.map((p, i) => percorso({nome: 'panca' + i, p}))})); (dati.negozi || []).forEach(o => NEGOZI.push(creaNegozio(o))); (dati.soste || []).forEach(o => soste.push({...o, occ: null, mete: (o.mete || []).map((m, i) => ({...m, per: percorso({nome: 'sosta' + i, p: m.p})}))}));
       if (dati.scuolabus) { const o = dati.scuolabus, per = strade.find(q => q.nome === o.via); SCUOLA = {per, o: {...o, occ: null}, via: percorso({nome: 'scuola', p: o.p}), porta: creaNegozio({nome: 'scuola', porta: o.porta, vie: [o.p]}), L: []}; AUTO.push(creaBus()); BIMBI.forEach(q => PED.push(creaBimbo(q))); }
+      if (dati.lupini) creaLupini(dati.lupini); if (dati.gelati) creaGelati(dati.gelati);
       { const B = PANCHE.slice().sort((a, b) => a.pos.distanceTo(camera.position) + (inVista(a.pos, 60) ? 0 : 40) - b.pos.distanceTo(camera.position) - (inVista(b.pos, 60) ? 0 : 40)); for (const b of B) if (GRUPPI.length < max().gruppi - 1) nuovoGruppo(true, b); }      // all'apertura i gruppi sono gia' alle panchine, prima quelle davanti a chi entra
       nuovoCliente(true);
       for (let k = 0; k < 40 && AUTO.filter(a => a.vivo).length < 1; k++) parteAuto(tra(.15, .5));
@@ -64451,14 +64643,17 @@ const vita = (() => {
     // il visitatore non attraversa persone e auto; puo' sempre allontanarsene
     blocca(pos, d) { if (!attiva) return false; const nx = pos.x + d.x*.3, nz = pos.z + d.z*.3, tocca = (x, z, r) => Math.hypot(nx - x, nz - z) < r && Math.hypot(pos.x - x, pos.z - z) > Math.hypot(nx - x, nz - z);
       for (const p of PED) if (p.vivo && p.gr.visible && tocca(p.pos.x, p.pos.z, .5)) return true;
+      if (LUPINI && LUPINI.G.visible) { const {v, G, vd} = LUPINI; if (tocca(v.pos.x, v.pos.z, .5)) return true; for (const k of [-1.1, -.6, -.1]) if (tocca(G.position.x + vd.x*k, G.position.z + vd.z*k, .55)) return true; }
+      if (GELATI && GELATI.G.visible) { const {v, G} = GELATI; if (tocca(v.pos.x, v.pos.z, .5)) return true; G.worldToLocal(v1.set(nx, G.position.y, nz)); if (Math.abs(v1.x) < 1.12 && v1.z > -2.2 && v1.z < 1.75 && tocca(G.position.x, G.position.z, 9)) return true; }
       for (const a of AUTO) if (a.vivo) for (const t of [-.33, 0, .33]) if (tocca(a.pos.x + a.dir.x*a.L*t, a.pos.z + a.dir.z*a.L*t, 1.15)) return true;
       return false; },
-    AUTO, PED, strade, sentieri, PANCHE, NEGOZI, soste, GRUPPI, CLIENTI, AUTISTI, nuovoGruppo, scendeAutista, nuovoCliente, parteBus, get SCUOLA() { return SCUOLA; },
+    AUTO, PED, strade, sentieri, PANCHE, NEGOZI, soste, GRUPPI, CLIENTI, AUTISTI, nuovoGruppo, scendeAutista, nuovoCliente, parteBus, get SCUOLA() { return SCUOLA; }, get LUPINI() { return LUPINI; }, nuovoLupini, get GELATI() { return GELATI; }, nuovoGelati, richiamo, get audio() { return audio; }, get suoni() { return suoni; }, set suoni(v) { suoni = v; },
     conti: () => ({gruppi: GRUPPI.map(g => [g.stato, g.L.length, g.b.p.slice(0, 2)]), clienti: CLIENTI.map(c => [c.stato, c.n.nome, c.p.sacchi.length]), soste: AUTO.filter(a => a.vivo && a.sp).map(a => [a.per.nome, a.sp.s, +a.s.toFixed(1), a.tPark ? 'ferma' : a.sp.fatto ? 'riparte' : 'arriva']), soste_fatte, corse, scolari, a_scuola: SCUOLA ? SCUOLA.L.map(p => p.fase_) : [], entrati, usciti, scesi, risaliti, incontri, autisti: AUTISTI.map(u => [u.stato, u.m.tipo, u.c ? u.c.stato : ''])}), parteAuto, parteePed, passati, muoviAuto, muoviPed,
     stato: () => ({pronta, attiva, auto: AUTO.filter(a => a.vivo).map(a => ({via: a.per.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), pedoni: PED.filter(a => a.vivo).map(a => ({via: a.per.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), passati: {...passati}})
   };
 })();
 $('vita').onclick = () => vita.imposta(!vita.attiva);
+$('suoni').onclick = () => { vita.suoni = !vita.suoni; $('suoni').textContent = 'Suoni: ' + (vita.suoni ? 'sì' : 'no'); $('suoni').setAttribute('aria-pressed', vita.suoni ? 'true' : 'false'); };
 if (pronto) fetch(rev('percorsi.json')).then(r => r.ok ? r.json() : null).then(j => { if (j) vita.crea(j); }).catch(e => console.warn('auto e pedoni non caricati', e));
 
 // ---------- programmi grafici preparati in sottofondo: sera/giorno e qualita' alta/bassa usano varianti diverse degli stessi materiali. Senza preparazione
