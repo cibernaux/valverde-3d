@@ -62646,7 +62646,7 @@ return { SMAAPass };
 
 
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
-const REVISIONE = 34;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 35;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
 const MODELLO_PESO = 102150000;           // byte, solo per la barra se manca Content-Length
@@ -64194,6 +64194,11 @@ const vita = (() => {
     const g = new THREE.Mesh(geo(m, true), matPed); g.castShadow = true; g.position.set(0, .0, -.21); p.os[1].add(g); p.os[2].scale.setScalar(1.20); p.bimbo = true; p.siede = false; return p;
   }
 
+  // ragazzi e bambini del paese, senza zaino: vanno al gelato sempre con un adulto
+  const RAGAZZI = [{pelle: 0xcf9f80, sopra: 0x3f68b8, sotto: 0x2b3350, capelli: 0x2a1c14, scarpe: 0xe0dcd4, h: 1.58}, {donna: 1, pelle: 0xdab092, sopra: 0xe3d3c0, sotto: 0x4a6288, capelli: 0x4a2f1c, scarpe: 0xe6e2da, lunghi: 1, h: 1.54}, {pelle: 0xc28e6c, sopra: 0xb8b23c, sotto: 0x5a6a80, capelli: 0x17120f, scarpe: 0xb03a34, h: 1.62}, {donna: 1, pelle: 0xd0a184, sopra: 0x6f9a86, sotto: 0x2c3040, capelli: 0x7a4a28, scarpe: 0x35353a, lunghi: 1, h: 1.50},
+    {pelle: 0xd2a486, sopra: 0xd8693a, sotto: 0x40536f, capelli: 0x5a3b24, scarpe: 0x3a4a78, h: 1.22}, {donna: 1, pelle: 0xdcb498, sopra: 0xd98aa6, sotto: 0x55608a, capelli: 0x33211a, scarpe: 0xe6e0e4, lunghi: 1, h: 1.16}, {pelle: 0xc79674, sopra: 0x4f9a5c, sotto: 0x35383f, capelli: 0x221812, scarpe: 0xc8c4bc, h: 1.34}, {donna: 1, pelle: 0xd6a88a, sopra: 0xe6c94e, sotto: 0x3c4a6a, capelli: 0x6b4426, scarpe: 0xc4567c, lunghi: 1, h: 1.38}];
+  function creaRagazzo(o) { const p = creaPedone(o), b = o.h < 1.45; p.os[2].scale.setScalar(b ? 1.19 : 1.06); p.bimbo = true; p.siede = false; p.minore = b ? 'bambino' : 'adolescente'; return p; }
+
   // --- percorsi
   function percorso(o) {
     const P = o.p, n = P.length, s = new Float32Array(n), vm = new Float32Array(n);
@@ -64432,7 +64437,7 @@ const vita = (() => {
   function parteBus() {
     const a = AUTO.find(b => b.bus); if (!SCUOLA || !a || a.vivo) return false; const per = SCUOLA.per, s = a.L; su(per, s, v1); if (inVista(v1, 80)) return false;
     for (const b of AUTO) if (b.vivo && b.pos.distanceTo(v1) < 17) return false;
-    const L = PED.filter(p => p.bimbo && !p.vivo); if (L.length < 3 || SCUOLA.o.occ) return false; SCUOLA.o.occ = a;
+    const L = PED.filter(p => p.bimbo && !p.minore && !p.vivo); if (L.length < 3 || SCUOLA.o.occ) return false; SCUOLA.o.occ = a;
     Object.assign(a, {vivo: true, per, s, v: 6, vmax: 7, ferma: 0, frena: 0, sp: {o: SCUOLA.o, s: SCUOLA.o.s, lat: SCUOLA.o.lat, dz: SCUOLA.o.dz, fatto: false}, tPark: 0, tPark0: 0, provato: true, vuole: 0, ap: 0});
     a.aut = {bordo: L.sort(() => rnd() - .5).slice(0, 3 + Math.floor(rnd()*(L.length - 2))), giu: [], t: 1.4}; a.gr.visible = true; muoviAuto(a, 0); return true;
   }
@@ -64503,21 +64508,30 @@ const vita = (() => {
   }
   const suVespa = (x, y, z, w) => LUPINI.G.localToWorld(w.set(x, y, z));
   // banchi di strada (lupini, gelati): arrivo dei clienti adulti e coda
-  function nuovoAlBanco(l, subito) {
-    if (l.coda.length > 1) return false; const per = l.vie[Math.floor(rnd()*l.vie.length)], pp = liberi(); if (!pp.length) return false; if (!subito) { su(per, 0, v1); if (inVista(v1, 75)) return false; }
-    const p = pp[Math.floor(rnd()*pp.length)], c = {p, stato: 'arriva', t: 0}; p.seme = rnd()*9; incammina([p], per, 1, subito ? Math.max(0, per.lung - 14) : 0, l.ruolo); p.di = c; p.v = p.vmax; l.coda.push(c); p.arrivo = () => { p.fermo = true; c.stato = 'coda'; }; muoviPed(p, 0); return true;
+  function nuovoAlBanco(l, subito, vicino) {
+    if (l.coda.length > 1) return false; const per = l.vie[Math.floor(rnd()*l.vie.length)], pp = liberi(); if (!pp.length) return false; let s0 = subito ? Math.max(0, per.lung - 14) : 0;
+    if (!subito && vicino) { s0 = -1; for (let s = per.lung - 12; s >= 0 && s0 < 0; s -= 3) { const i = su(per, s, v1); if (!(per.P[i][3] > 0) && v1.distanceTo(camera.position) > 14 && !inVista(v1, 75)) s0 = s; } if (s0 < 0) return false; }      // chi era gia' nei dintorni: parte dal punto piu' vicino che il visitatore non sta guardando
+    else if (!subito) { su(per, 0, v1); if (inVista(v1, 75)) return false; }
+    const p = pp[Math.floor(rnd()*pp.length)], L = [p]; if (l.minori && rnd() < .88) { const M = PED.filter(q => q.minore && !q.vivo).sort(() => rnd() - .5); if (!M.length) return false; L.push(...M.slice(0, rnd() < .5 ? 1 : 2)); }
+    const c = {p, L, T: L.find(q => q.minore === 'adolescente') || p, stato: 'arriva', t: 0}; c.fila = [c.T, ...L.filter(q => q !== c.T)];      // T ritira dal banco: un adolescente, altrimenti l'adulto
+    for (const q of L) { q.seme = rnd()*9; q.li = false; q.piega = 0; } incammina(L, per, 1, s0, l.ruolo); for (const q of L) { q.di = c; q.v = q.vmax; } l.coda.push(c); p.arrivo = () => { for (const q of L) { q.fermo = true; q.v = 0; } c.stato = 'coda'; }; for (const q of L) muoviPed(q, 0); return true;
   }
-  const nuovoLupini = subito => nuovoAlBanco(LUPINI, subito), nuovoGelati = subito => nuovoAlBanco(GELATI, subito);
-  function muoviCoda(l, dt, parla, prende) {      // il primo si mette davanti al banco, il secondo aspetta il turno; prende(w) = punto dove allungare la mano, se il venditore porge
+  const nuovoLupini = subito => nuovoAlBanco(LUPINI, subito), nuovoGelati = subito => nuovoAlBanco(GELATI, subito, true);
+  const POSTI = [[[0, 0], [0, .56], [0, -.56]], [[0, 0], [-.35, .62], [-.45, -.50]]];      // scostamenti (verso il banco, lungo il banco) di chi accompagna: davanti, in coda
+  function muoviCoda(l, dt, parla, prende) {      // il primo gruppo si mette davanti al banco, il secondo aspetta il turno; prende(w) = punto dove allungare la mano, se il venditore porge
     const p = l.v; l.coda = l.coda.filter(c => c.p.vivo && c.p.di === c);
-    l.coda.forEach((c, i) => { const q = c.p; if (c.stato === 'arriva') return;
-      if (c.stato === 'coda') { const primo = !l.coda.slice(0, i).some(b => b.stato !== 'via') , o = primo ? l.P.cliente : l.P.coda; if (c.o !== o) { c.o = o; c.li = false; q.v = 0; }
-        if (!c.li) c.li = vaiA(q, o.x, o.y, o.z, dt); else { q.eta += dt; gira(q, primo ? l.yC : Math.atan2(l.G.position.x - q.pos.x, l.G.position.z - q.pos.z), dt); posaFerma(q, dt, 0, false, 0); if (primo) c.stato = 'davanti'; } }
-      else if (c.stato === 'davanti') { q.eta += dt; gira(q, l.yC, dt); posaFerma(q, dt, 0, parla, angolo(q.gr.rotation.y, Math.atan2(p.pos.x - q.pos.x, p.pos.z - q.pos.z))*.6);
-        if (prende) { const k = smooth(0, .8, l.t); prende(V_.d); const w = c.w ||= new THREE.Vector3(); w.copy(V_.d); if (!c.m) { c.m = polso(q, 0, new THREE.Vector3()); } c.m.lerp(w, 1 - Math.exp(-dt*(2 + 6*k))); porta(q, 0, c.m, .9); } }
-      else if (c.stato === 'si avvia') { const per = c.per; su(per, per.lung, v1); if (vaiA(q, v1.x, v1.y, v1.z, dt)) { incammina([q], per, -1, per.lung, l.ruolo); q.lat = 0; q.arrivo = () => { q.verso = -1; }; c.stato = 'via'; } } });
+    l.coda.forEach((c, i) => { if (c.stato === 'arriva') return; for (const q of c.L) if (q.piega) { q.os[1].rotation.x -= q.piega; q.piega = 0; }
+      if (c.stato === 'coda') { const primo = !l.coda.slice(0, i).some(b => b.stato !== 'via'), o = primo ? l.P.cliente : l.P.coda; if (c.o !== o) { c.o = o; for (const q of c.L) { q.li = false; q.v = 0; } }
+        let ok = true; c.fila.forEach((q, k) => { const [a, b] = POSTI[primo ? 0 : 1][k], x = o.x + (k ? l.u.x*a + l.vd.x*b : 0), z = o.z + (k ? l.u.z*a + l.vd.z*b : 0);
+          if (!q.li) { q.li = vaiA(q, x, o.y, z, dt); ok = false; } else { q.eta += dt; gira(q, primo ? l.yC : Math.atan2(l.G.position.x - q.pos.x, l.G.position.z - q.pos.z), dt); posaFerma(q, dt, 0, false, 0); } }); if (ok && primo) c.stato = 'davanti'; }
+      else if (c.stato === 'davanti') for (const q of c.L) { q.eta += dt; if (!(c.passa && (q === c.passa.a || q === c.T))) gira(q, l.yC, dt); posaFerma(q, dt, 0, parla && q === c.T && !c.passa, angolo(q.gr.rotation.y, Math.atan2(p.pos.x - q.pos.x, p.pos.z - q.pos.z))*.6);
+        if (prende && q === c.T) { const k = smooth(0, .8, l.t); if (l.sporge) { q.piega = l.sporge*k; q.os[1].rotation.x += q.piega; } prende(V_.d); const w = c.w ||= new THREE.Vector3(); w.copy(V_.d); if (!c.m) { c.m = polso(q, 0, new THREE.Vector3()); } c.m.lerp(w, 1 - Math.exp(-dt*(2 + 6*k))); porta(q, 0, c.m, .9); } }
+      else if (c.stato === 'si avvia') { const per = c.per; su(per, per.lung, v1); const e = v1.clone(); su(per, per.lung - .7, v2); const d = v2.clone().sub(e).setY(0).normalize(), n = c.L.length; let ok = true;
+        c.L.forEach((q, k) => { const lt = n === 1 ? 0 : k === 0 ? .36 : k === 1 ? -.36 : 0, co = k === 2 ? .9 : 0; if (q.li) { q.eta += dt; gira(q, Math.atan2(d.x, d.z), dt); posaFerma(q, dt, 0, false, 0); } else { q.li = vaiA(q, e.x - d.z*lt - d.x*co, e.y, e.z + d.x*lt - d.z*co, dt); if (!q.li) ok = false; } });
+        if (ok) { incammina(c.L, per, -1, per.lung, l.ruolo); c.L.forEach(q => { if (n === 1) q.lat = 0; else q.latA = q.lat; }); c.p.arrivo = () => { c.p.verso = -1; }; c.stato = 'via'; } } });
     l.coda = l.coda.filter(c => c.stato !== 'via');
   }
+  const congeda = (l, c) => { c.stato = 'si avvia'; c.per = l.vie[Math.floor(rnd()*l.vie.length)]; for (const q of c.L) { q.v = 0; q.li = false; } };
   const GESTI = [['alto', .55], ['tuffa', .45], ['alza', .55], ['sopra', .60], ['versa', .55]];
   function muoviLupini(dt) {
     const l = LUPINI; if (!l) return; const p = l.v, apre = ora >= 8 && ora < 21; p.eta += dt;
@@ -64547,7 +64561,7 @@ const vita = (() => {
       segui(0, A, n === 'tuffa' ? 9 : 7); segui(1, S, 5); if (n === 'tuffa' && l.tg > d*.75) l.paletta.carico.visible = true; if (n === 'versa' && l.tg > d*.55 && l.paletta.carico.visible) { l.paletta.carico.visible = false; l.fatte++; l.prese[l.quale]++; l.sac.riempi(l.fatte/l.dosi); }
       if (l.tg >= d) { l.tg = 0; l.g++; if (l.g >= GESTI.length) { l.g = 0; l.mx = tra(-.09, .07); if (l.fatte >= l.dosi) passaA('porge'); else if (rnd() < .4) l.quale = 1 - l.quale; } } }
     else if (l.stato === 'porge') { suVespa(.02, l.HS + .33, -.33, A); segui(1, A, 4); suVespa(.20, l.HS + .20, -.36, S); segui(0, S, 4);
-      if (l.t > 1.7) { if (c) { const lato = 0, q = c.p; l.sac.removeFromParent(); l.sac.position.set(0, -.085, .01); q.os[13].add(l.sac); q.sacchi.push({m: l.sac, lato}); l.venduti++; c.stato = 'si avvia'; c.per = l.vie[Math.floor(rnd()*l.vie.length)]; q.v = 0; } else l.sac.removeFromParent(); l.sac = null; passaA('posa la paletta'); } }
+      if (l.t > 1.7) { if (c) { const lato = 0, q = c.p; l.sac.removeFromParent(); l.sac.position.set(0, -.085, .01); q.os[13].add(l.sac); q.sacchi.push({m: l.sac, lato}); l.venduti++; congeda(l, c); } else l.sac.removeFromParent(); l.sac = null; passaA('posa la paletta'); } }
     else if (l.stato === 'posa la paletta') { suVespa(.16, l.HS + .17, B.z, A); segui(0, A, 5); polso(p, 1, S); suVespa(.32, l.HS + .02, -.20, S); segui(1, S, 4); inc = .5; if (l.t > .9) { const g = l.paletta; l.G.add(g); g.position.set(.05, l.HS + .083, B.z); g.rotation.set(.5, -.9, 0); l.inHand = false; passaA('saluta', .8); } }
     if (l.stato !== 'saluta') { porta(p, 0, l.mani[0], mP); porta(p, 1, l.mani[1], l.stato === 'porge' ? 1.1 : .9); }
     if (l.inHand) { l.inc = lerp(l.inc || 0, inc, Math.min(1, dt*9)); l.paletta.rotation.set(mP + l.inc, 0, 0); } if (l.sac && l.sac.parent) l.sac.rotation.x = l.stato === 'porge' ? 1.1 : .9;
@@ -64565,48 +64579,63 @@ const vita = (() => {
     ma.position.z = .03; la.position.z = .14; pal.position.set(0, .012, .17); pal.visible = false; spatola.add(ma, la, pal); spatola.pal = pal;
     const gC = (() => { const m = Maglia(), R = [[-.115, .003], [-.02, .024], [0, .029], [.004, .031], [.012, .031], [.012, .026]].map(([y, a]) => ell(0, y, 0, a, a, 14)); anelli(m, R, [1, 1, 1], null, [true, true]); return geo(m); })(), mC = M(0xc98d4e, {roughness: .8}), gP = new THREE.SphereGeometry(1, 14, 10), mG = GUSTI.map(c => M(c, {roughness: .65}));
     { const q = gP.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), k = 1 + .07*Math.sin(7*y + 2*Math.atan2(z, x)); q.setXYZ(i, x*k, y, z*k); } gP.computeVertexNormals(); }
-    const creaCono = gusti => { const g = new THREE.Group(); g.add(omb(new THREE.Mesh(gC, mC))); g.palle = gusti.map((k, i) => { const m = omb(new THREE.Mesh(gP, mG[k])); m.visible = false; m.position.set(i ? .008 : 0, .030 + .040*i, 0); g.add(m); return m; }); return g; };
+    const mB = M(0xc27a36, {roughness: .5}), gB = [[[-.036, .030], [-.030, .046], [-.012, .055], [.002, .053], [.004, .040]], [[0, .040], [.002, .053], [.018, .050], [.032, .036], [.038, .020], [.046, .023], [.056, .017], [.062, .004]]].map((R, i) => { const m = Maglia(); anelli(m, R.map(([y, a]) => ell(0, y, i ? .050 : 0, a, a, 14)), [1, 1, 1], null, [true, true]); return geo(m); });
+    const gN = (() => { const m = Maglia(), R = [[0, .024], [.008, .029], [.016, .021], [.021, .024], [.029, .014], [.033, .016], [.044, .002]].map(([y, a], j) => Array.from({length: 16}, (_, k) => { const w = k/16*Math.PI*2, e = a*(1 + .10*Math.cos(w*5 + j*.7)); return [e*Math.cos(w), y, e*Math.sin(w)]; })); anelli(m, R, [1, 1, 1], null, [true, true]); return geo(m); })(), mN = M(0xfffdf6, {roughness: .7}), panna = (y, z) => { const m = omb(new THREE.Mesh(gN, mN)); m.position.set(0, y, z); m.visible = false; return m; };
+    const creaCono = gusti => { const g = new THREE.Group(); g.add(omb(new THREE.Mesh(gC, mC))); g.palle = gusti.map((k, i) => { const m = omb(new THREE.Mesh(gP, mG[k])); m.visible = false; m.position.set(i ? .008 : 0, .030 + .040*i, 0); g.add(m); return m; }); g.dim = [.033, .028, .033]; g.panna = panna(.030 + .040*(gusti.length - 1) + .020, 0); g.add(g.panna); g.chiudi = () => {}; return g; };
+    // brioche col tuppo aperta a meta', con il gelato dentro
+    const creaBrioche = gusti => { const g = new THREE.Group(), su_ = new THREE.Group(); g.add(omb(new THREE.Mesh(gB[0], mB))); su_.add(omb(new THREE.Mesh(gB[1], mB))); su_.position.set(0, .004, -.050); su_.rotation.x = -1.25; g.add(su_); g.palle = gusti.map((k, i) => { const m = omb(new THREE.Mesh(gP, mG[k])); m.visible = false; m.position.set(gusti.length > 1 ? (i ? .020 : -.020) : 0, .014, .004); g.add(m); return m; }); g.dim = gusti.length > 1 ? [.034, .024, .040] : [.044, .026, .042]; g.panna = panna(.032, .010); g.add(g.panna); g.chiudi = () => { su_.rotation.x = g.panna.visible ? -.80 : -.42; }; return g; };
     const v_ = creaPedone({pelle: 0xc79a78, sopra: 0xe9e7e1, sotto: 0x39424f, capelli: 0x3a2c22, scarpe: 0x2a2a2c, h: 1.75}); Object.assign(v_, {vivo: true, seme: 3, eta: 0, v: 0, foga: 0, ruolo: 'venditore', occhi: 0});
     { const co = Maglia(), te = () => [2, 1, 0, 0]; anelli(co, [[1.700, .080, .100, -.010], [1.716, .083, .104, -.010], [1.717, .080, .101, -.010], [1.765, .066, .100, -.010], [1.800, .030, .092, -.010], [1.803, .006, .080, -.010]].map(([y, a, b, z]) => ell(0, y, z, a, b, 18)), lin(0xf2f0ea), te);      // bustina bianca
       const c = new THREE.SkinnedMesh(geo(co), matPed); c.castShadow = true; c.frustumCulled = false; c.bind(v_.os[0].parent.skeleton, v_.os[0].parent.bindMatrix); v_.os[0].parent.parent.add(c); }
     v_.pos.copy(P('serve')); v_.gr.position.copy(v_.pos); v_.gr.rotation.y = Math.atan2(-u.x, -u.z); v_.gr.visible = true; for (let i = 0; i < 60; i++) posaFerma(v_, .1, 0, false, 0);
     v_.gr.updateMatrixWorld(true); const fi = new THREE.Group(), mF = M(0xdfe2e5, {metalness: .9, roughness: .2}), ca = new THREE.Mesh(new THREE.CylinderGeometry(.011, .011, .018, 14).rotateZ(Math.PI/2), mF), be = new THREE.Mesh(new THREE.BoxGeometry(.014, .008, .034), mF); ca.position.set(0, -.006, .036); be.position.z = .014; fi.add(ca, be); fi.position.copy(v_.os[2].worldToLocal(v_.gr.localToWorld(new THREE.Vector3(0, 1.545*v_.h/1.755, .098)))); fi.visible = false; v_.os[2].add(fi);
-    GELATI = {ruolo: 'gelati', o, G, coperchi, spatola, creaCono, fischietto: fi, v: v_, stato: 'riposo', t: 0, tCli: tra(8, 16), tFis: tra(5, 9), coda: [], vie: o.vie.map((p, i) => percorso({nome: 'gelati' + i, p})), P: {serve: P('serve'), cliente: P('cliente'), coda: P('coda')}, yS: Math.atan2(-u.x, -u.z), yC: Math.atan2(u.x, u.z), mani: [new THREE.Vector3(), new THREE.Vector3()], w: [new THREE.Vector3(), new THREE.Vector3()], venduti: 0, richiami: 0};
+    GELATI = {ruolo: 'gelati', minori: true, sporge: .34, u, vd, conti: {cono: 0, brioche: 0, panna: 0, senza: 0, bambini: 0, adolescenti: 0, adulti: 0}, o, G, coperchi, spatola, creaCono, creaBrioche, fischietto: fi, v: v_, stato: 'riposo', t: 0, tArr: 0, prove: 0, tFis: tra(5, 9), coda: [], vie: o.vie.map((p, i) => percorso({nome: 'gelati' + i, p})), P: {serve: P('serve'), cliente: P('cliente'), coda: P('coda')}, yS: Math.atan2(-u.x, -u.z), yC: Math.atan2(u.x, u.z), mani: [new THREE.Vector3(), new THREE.Vector3()], w: [new THREE.Vector3(), new THREE.Vector3()], venduti: 0, richiami: 0};
     spatola.position.set(.62, 1.27, -.98); spatola.rotation.set(-1.45, 0, 0); G.add(spatola);
   }
   // la preparazione e' una lista di gesti: m = dove va il polso destro (x, y, z dell'Ape), d = durata, inc = inclinazione della spatola, cop = coperchio in mano, fine = cosa succede alla fine
-  function gestiGelato(l) {
+  function gestiGelato(l, ord) {
     // il gelataio usa le due file che raggiunge (0-5); la terza, verso i clienti, resta coperta
     const A = Math.floor(rnd()*3), due = rnd() < .65, B = (A + 1 + Math.floor(rnd()*2)) % 3, scelti = due ? [3 + A, B] : [rnd() < .6 ? 3 + A : A], L = [], X = .15, accanto = k => { const j = k % 3; return k - j + (j === 1 ? 0 : 1); };
     const togli = (k, chiudi) => { const [x, z] = POZ[k], [x2, z2] = POZ[accanto(k)], a = [x + X, YB + .15, z], b = [x2 + X, YB + .24, z2], [da, ad] = chiudi ? [b, a] : [a, b]; L.push({m: da, d: .5}, {m: [(a[0] + b[0])/2, YB + .32, (z + z2)/2], d: .35, cop: k}, {m: ad, d: .4, cop: k, fine: () => { const c = l.coperchi[k]; if (c) { if (chiudi) { c.position.set(x, YB, z); c.rotation.set(0, 0, 0); } else { c.position.set(x2, YB + .088, z2); c.rotation.set(.10, 0, .06); } } }}); };
-    l.cono = l.creaCono(scelti); L.push({m: [.80, 1.36, -.90], d: .9, prendi: true});
+    const inBrioche = ord.tipo === 'brioche'; l.cono = inBrioche ? l.creaBrioche(scelti) : l.creaCono(scelti); const inMano = (g, o) => { o.add(g); g.position.set(0, -.085, .02); };
+    if (inBrioche) L.push({m: [.68, 1.40, -1.36], d: 1.0, fine: () => inMano(l.cono, l.v.os[13])}, {m: [.74, 1.38, -.64], d: .7, fine: () => inMano(l.cono, l.v.os[14])}); else L.push({m: [.80, 1.36, -.90], d: .9, prendi: true});      // la brioche si prende dalla vetrinetta, il cono dalla pila
     scelti.forEach(k => togli(k, false)); L.push({m: [.74, 1.42, -.98], d: .5, fine: () => { l.v.os[13].add(l.spatola); l.spatola.position.set(0, -.075, .02); l.inMano = true; }});
     scelti.forEach((k, i) => { const [x, z] = POZ[k], n = 2; for (let j = 0; j < n; j++) L.push({m: [x + .20, YB + .19, z], d: .4, inc: .5}, {m: [x + .17, YB + .115, z + (j ? .03 : -.03)], d: .45, inc: .75, fine: () => { l.spatola.pal.material.color.set(GUSTI[k]); l.spatola.pal.visible = true; }}, {m: [x + .22, YB + .24, z], d: .35, inc: .1},
-      {m: [.70, 1.46, -.63], d: .5, inc: .1}, {m: [.69, 1.45, -.58], d: .4, inc: .35, fine: () => { l.spatola.pal.visible = false; const b = l.cono.palle[i]; b.visible = true; b.scale.set(.033, .028, .033).multiplyScalar(j ? 1 : .72); }}); });
+      {m: [.70, 1.46, -.63], d: .5, inc: .1}, {m: [.69, 1.45, -.58], d: .4, inc: .35, fine: () => { l.spatola.pal.visible = false; const b = l.cono.palle[i]; b.visible = true; b.scale.set(...l.cono.dim).multiplyScalar(j ? 1 : .72); }}); });
+    if (ord.panna) L.push({m: [.80, 1.46, -.83], d: .4, inc: .4}, {m: [.79, 1.40, -.83], d: .45, inc: .7, fine: () => { l.spatola.pal.material.color.set(0xfffdf6); l.spatola.pal.visible = true; }}, {m: [.76, 1.50, -.68], d: .45, inc: .1}, {m: [.70, 1.48, -.58], d: .5, inc: .4, fine: () => { l.spatola.pal.visible = false; l.cono.panna.visible = true; }});
+    L[L.length - 1].fine = (f => () => { f(); l.cono.chiudi(); })(L[L.length - 1].fine);
     L.push({m: [.74, 1.42, -.98], d: .5, inc: -.4, fine: () => { l.G.add(l.spatola); l.spatola.position.set(.62, 1.27, -.98); l.spatola.rotation.set(-1.45, 0, 0); l.inMano = false; }}); scelti.forEach(k => togli(k, true)); return L;
   }
   function muoviGelati(dt) {
     const l = GELATI; if (!l) return; const p = l.v, apre = ora >= 10 && ora < 22; p.eta += dt;
     if (l.stato === 'riposo' && !l.coda.length) l.G.visible = p.gr.visible = p.vivo = apre;
-    if (apre && p.vivo && l.coperchi.length && (l.tCli -= dt) <= 0) l.tCli = nuovoGelati() ? tra(25, 65) : 3;
+    if (apre && l.coperchi.length && l.tArr > 0 && (l.tArr -= dt) <= 0) { if (nuovoGelati()) { l.prove = 0; if (l.coda.length < 2 && rnd() < .35) l.tArr = tra(6, 16); } else if (l.prove++ < 25) l.tArr = 1; }      // i clienti arrivano dopo il richiamo
     const suApe = (a, w) => l.G.localToWorld(w.set(a[0], a[1], a[2]));
-    muoviCoda(l, dt, l.stato === 'saluta', l.stato === 'porge' && (w => suApe([-.60, 1.40, -.70], w)));
+    muoviCoda(l, dt, l.stato === 'saluta', l.stato === 'porge' && (w => suApe([-.20, 1.42, -.70], w)));
+    const dai = (q, g) => { g.removeFromParent(); q.os[13].add(g); g.position.set(0, -.085, .02); g.scale.setScalar(1/q.gr.scale.x); g.rotation.x = 1.1; }, mangia = (q, g) => { q.sacchi.push({m: g, lato: 0}); g.t = 0; q.cono = g; };
+    for (const c of l.coda) if (c.passa) {      // chi ha ritirato si gira e passa il gelato di mano in mano
+      const {a, g} = c.passa, T = c.T, t = c.passa.t += dt; gira(T, Math.atan2(a.pos.x - T.pos.x, a.pos.z - T.pos.z), dt); gira(a, Math.atan2(T.pos.x - a.pos.x, T.pos.z - a.pos.z), dt);
+      const w = V_.f.copy(T.pos).lerp(a.pos, .5); w.y = Math.max(T.pos.y, a.pos.y) + .22 + .62*Math.min(a.h, T.h); T.gr.updateMatrixWorld(true); a.gr.updateMatrixWorld(true);
+      c.m1 ||= polso(T, 0, new THREE.Vector3()).clone(); c.m2 ||= polso(a, 0, new THREE.Vector3()).clone(); const k = 1 - Math.exp(-dt*5); c.m1.lerp(w, k); c.m2.lerp(w, t > .4 ? k : 0); if (t < 1.35) porta(T, 0, c.m1, 1.1); porta(a, 0, c.m2, 1.1);
+      if (t > 1.15 && !c.passa.dato) { c.passa.dato = true; dai(a, g); } if (t > 1.6) { mangia(a, g); c.passa = c.m1 = c.m2 = null; } }
+    for (const c of l.coda) if (c.stato === 'davanti' && c.ordini && !c.ordini.length && !c.passa && !c.inCorso) congeda(l, c);
     for (const q of PED) if (q.vivo && q.cono && q.sacchi.length) {      // passeggia col cono in mano, ogni tanto lo assaggia; il gelato cala e finisce
-      const g = q.cono, s = q.h/1.755; g.t += dt; const m = Math.max(0, Math.sin(g.t*.9 + q.seme)) ** 3; if (g.t > 75) { togliSacchi(q); q.cono = null; continue; } g.palle.forEach((b, i) => { b.scale.setScalar(.032*(1 - .85*sat(g.t/70 - (i ? 0 : .15)))); });
-      if (q.pos.distanceToSquared(camera.position) < 70*70) { q.gr.updateMatrixWorld(true); q.gr.localToWorld(V_.f.set(-.15 + .08*m, (1.20 + .13*m)*s, .27)); porta(q, 0, V_.f, 1.1); g.rotation.x = 1.1; } } else if (q.cono) q.cono = null;
+      const g = q.cono; g.t += dt; const m = Math.max(0, Math.sin(g.t*.9 + q.seme)) ** 3; if (g.t > 75) { togliSacchi(q); q.cono = null; continue; } g.palle.forEach((b, i) => { b.scale.set(...g.dim).multiplyScalar(1 - .85*sat(g.t/70 - (i ? 0 : .15))); }); g.panna.scale.setScalar(Math.max(.01, 1 - g.t/22));
+      if (q.pos.distanceToSquared(camera.position) < 70*70) { q.gr.updateMatrixWorld(true); q.gr.localToWorld(V_.f.set(-.15 + .08*m, 1.20 + .13*m, .27)); porta(q, 0, V_.f, 1.1); g.rotation.x = 1.1; } } else if (q.cono) q.cono = null;
     const c = l.coda.find(q => q.stato === 'davanti'), viene = l.coda.some(q => q.stato !== 'si avvia' && (q.stato !== 'arriva' || q.p.pos.distanceTo(l.P.cliente) < 5)), lon = p.pos.distanceToSquared(camera.position) > 70*70, passaA = (s, t) => { l.stato = s; l.t = t || 0; }, [A, S] = l.w;
     if (p.chinato) { p.os[1].rotation.x -= p.chinato; p.chinato = 0; } l.fischietto.visible = l.stato === 'richiamo';
     if (l.stato === 'riposo') { if ((p.tOcchi = (p.tOcchi ?? 3) - dt) <= 0) { p.occhi = rnd() < .6 ? tra(-1, 1) : 0; p.tOcchi = tra(2.5, 6); }
-      if (!lon) { gira(p, l.yS + .5*p.occhi, dt); posaFerma(p, dt, 0, false, p.occhi*.8); } if (viene) passaA('saluta', 1.2); else if (apre && p.vivo && (l.tFis -= dt) <= 0) { polso(p, 0, l.mani[0]); passaA('richiamo'); l.suonato = false; } return; }
+      if (!lon) { gira(p, l.yS + .5*p.occhi, dt); posaFerma(p, dt, 0, false, p.occhi*.8); } if (viene) passaA('saluta', 1.2); else if (apre && p.vivo && !l.coda.length && (l.tFis -= dt) <= 0) { polso(p, 0, l.mani[0]); passaA('richiamo'); l.suonato = false; } return; }
     gira(p, l.yS, dt); posaFerma(p, dt, 0, l.stato === 'saluta', c ? angolo(p.gr.rotation.y, Math.atan2(c.p.pos.x - p.pos.x, c.p.pos.z - p.pos.z)) : 0); l.t += l.stato === 'saluta' ? -dt : dt;
-    if (l.stato === 'richiamo') { const s = p.h/1.755; p.gr.localToWorld(A.set(-.002, 1.420*s, .172)); l.mani[0].lerp(A, 1 - Math.exp(-dt*6)); porta(p, 0, l.mani[0], 2.75); if (l.t > .8 && !l.suonato) { l.suonato = true; l.richiami++; richiamo(p.pos); } if (l.t > 3.3) { l.tFis = tra(40, 85); passaA('riposo'); } return; }
-    if (l.stato === 'saluta') { if (l.t <= 0) { if (c && l.coperchi.length) { l.gesti = gestiGelato(l); l.g = l.tg = 0; polso(p, 0, l.mani[0]); polso(p, 1, l.mani[1]); passaA('prepara'); } else if (!viene) { l.tFis = tra(25, 60); passaA('riposo'); } else l.t = .4; } return; }
+    if (l.stato === 'richiamo') { const s = p.h/1.755; p.gr.localToWorld(A.set(-.002, 1.420*s, .172)); l.mani[0].lerp(A, 1 - Math.exp(-dt*6)); porta(p, 0, l.mani[0], 2.75); if (l.t > .8 && !l.suonato) { l.suonato = true; l.richiami++; richiamo(p.pos); } if (l.t > 3.3) { l.tFis = tra(35, 70); l.tArr = tra(.5, 2.5); l.prove = 0; passaA('riposo'); } return; }
+    if (l.stato === 'saluta') { if (l.t <= 0) { if (c && !c.ordini) c.ordini = c.L.filter(q => q.minore || c.L.length === 1 || rnd() < .4).sort((a, b) => (a === c.T) - (b === c.T)).map(a => ({a, tipo: rnd() < .55 ? 'cono' : 'brioche', panna: rnd() < .5}));      // chi ritira prende il suo per ultimo, cosi' ha la mano libera
+      if (c && (c.passa || !c.ordini.length)) l.t = .2; else if (c && l.coperchi.length) { c.inCorso = c.ordini.shift(); l.gesti = gestiGelato(l, c.inCorso); l.g = l.tg = 0; polso(p, 0, l.mani[0]); polso(p, 1, l.mani[1]); passaA('prepara'); } else if (!viene) { l.tFis = tra(25, 60); passaA('riposo'); } else l.t = .4; } return; }
     let chino = .10, inc = .1; const segui = (s, w, f) => l.mani[s].lerp(w, 1 - Math.exp(-dt*f));
     if (l.stato === 'prepara') { const e = l.gesti[l.g]; inc = e.inc ?? .1; suApe(e.m, A); segui(0, A, 8); chino = Math.max(.06, Math.min(.50, .46 - (e.m[0] - .17)*.8)); l.tg += dt;
       if (e.prendi && l.g === 0) { suApe([.70, 1.52, -.36], S); if (l.tg > .55 && !l.cono.parent) { p.os[14].add(l.cono); l.cono.position.set(0, -.085, .02); } } else suApe([.73, 1.33, -.49], S);      // la sinistra prende il cono dalla pila e lo tiene
       segui(1, S, 6); if (l.tg >= e.d) { e.fine && e.fine(); l.tg = 0; if (++l.g >= l.gesti.length) { l.mOff = l.mani[1].clone(); passaA('porge'); } } }
-    else { suApe([.30, 1.46, -.70], A); segui(1, A, 5); suApe([.80, 1.24, -.90], S); segui(0, S, 4); chino = .34;
-      if (l.t > 1.7) { if (c) { const q = c.p, g = l.cono; g.removeFromParent(); g.position.set(0, -.085, .02); q.os[13].add(g); q.sacchi.push({m: g, lato: 0}); g.t = 0; q.cono = g; l.venduti++; c.stato = 'si avvia'; c.per = l.vie[Math.floor(rnd()*l.vie.length)]; q.v = 0; } else l.cono.removeFromParent(); l.cono = null; passaA('saluta', .9); return; } }
+    else { suApe([.14, 1.45, -.70], A); segui(1, A, 5); suApe([.80, 1.24, -.90], S); segui(0, S, 4); chino = .48;
+      if (l.t > 1.7) { if (c) { const {a, tipo, panna} = c.inCorso, g = l.cono; dai(c.T, g); if (a === c.T) mangia(a, g); else c.passa = {a, g, t: 0}; c.inCorso = c.m = null; l.venduti++; l.conti[tipo]++; l.conti[panna ? 'panna' : 'senza']++; l.conti[a.minore === 'bambino' ? 'bambini' : a.minore ? 'adolescenti' : 'adulti']++; } else l.cono.removeFromParent(); l.cono = null; passaA('saluta', .9); return; } }
     p.chino = lerp(p.chino || 0, chino, Math.min(1, dt*5)); p.os[1].rotation.x += p.chino; p.chinato = p.chino; porta(p, 0, l.mani[0], .9); porta(p, 1, l.mani[1], 1.1);
     const e = l.stato === 'prepara' && l.gesti[l.g]; if (e && e.cop != null) { l.G.worldToLocal(polso(p, 0, V_.f)); l.coperchi[e.cop].position.set(V_.f.x - .15, V_.f.y - .15, V_.f.z); l.coperchi[e.cop].rotation.set(0, 0, 0); }
     if (l.inMano) { l.inc = lerp(l.inc || 0, inc, Math.min(1, dt*9)); l.spatola.rotation.set(.9 + l.inc, 0, 0); } if (l.cono && l.cono.parent) l.cono.rotation.x = 1.1;
@@ -64648,7 +64677,7 @@ const vita = (() => {
         for (let i = 0; i < 16; i++) { const o = FOGGE[(i*5 + 2) % FOGGE.length]; PED.push(creaPedone({...o, sopra: SOPRA[i % SOPRA.length], capelli: CAP[(i*5 + 1) % CAP.length], h: o.h + ((i % 5) - 2)*.015})); } } pronta = true; vista();
       (dati.panche || []).forEach(b => PANCHE.push({p: b.p, pos: new THREE.Vector3(b.p[0], b.p[2], -b.p[1]), vie: b.vie.map((p, i) => percorso({nome: 'panca' + i, p}))})); (dati.negozi || []).forEach(o => NEGOZI.push(creaNegozio(o))); (dati.soste || []).forEach(o => soste.push({...o, occ: null, mete: (o.mete || []).map((m, i) => ({...m, per: percorso({nome: 'sosta' + i, p: m.p})}))}));
       if (dati.scuolabus) { const o = dati.scuolabus, per = strade.find(q => q.nome === o.via); SCUOLA = {per, o: {...o, occ: null}, via: percorso({nome: 'scuola', p: o.p}), porta: creaNegozio({nome: 'scuola', porta: o.porta, vie: [o.p]}), L: []}; AUTO.push(creaBus()); BIMBI.forEach(q => PED.push(creaBimbo(q))); }
-      if (dati.lupini) creaLupini(dati.lupini); if (dati.gelati) creaGelati(dati.gelati);
+      if (dati.lupini) creaLupini(dati.lupini); if (dati.gelati) { creaGelati(dati.gelati); RAGAZZI.forEach(q => PED.push(creaRagazzo(q))); }
       { const B = PANCHE.slice().sort((a, b) => a.pos.distanceTo(camera.position) + (inVista(a.pos, 60) ? 0 : 40) - b.pos.distanceTo(camera.position) - (inVista(b.pos, 60) ? 0 : 40)); for (const b of B) if (GRUPPI.length < max().gruppi - 1) nuovoGruppo(true, b); }      // all'apertura i gruppi sono gia' alle panchine, prima quelle davanti a chi entra
       nuovoCliente(true);
       for (let k = 0; k < 40 && AUTO.filter(a => a.vivo).length < 1; k++) parteAuto(tra(.15, .5));
