@@ -62627,7 +62627,7 @@ return { SMAAPass };
 
 
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
-const REVISIONE = 31;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 32;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
 const MODELLO_PESO = 102150000;           // byte, solo per la barra se manca Content-Length
@@ -64175,7 +64175,7 @@ const vita = (() => {
   function suA(a, s, out) { const i = su(a.per, s, out); if (a.sp) { const k = latSosta(a.sp, s); if (k > 0) { const n0 = norm(a.per, i), n1 = norm(a.per, i + 1), t = sat((s - a.per.s[i])/Math.max(1e-6, a.per.s[i + 1] - a.per.s[i])); out.x += lerp(n0[0], n1[0], t)*a.sp.lat*k; out.z += lerp(n0[1], n1[1], t)*a.sp.lat*k; out.y += a.sp.dz*k; } } return i; }
   const inVista = (p, dMax) => p.distanceTo(camera.position) < dMax && (sfera.set(v2.copy(p).setY(p.y + 1), 2.6), frus.intersectsSphere(sfera));
   const attivita = () => ora < 7 ? .35 : ora < 8.5 ? .7 : ora < 20 ? 1 : .5;
-  const max = () => qualita === 'alta' ? {auto: 3, ped: 5, soste: 3, gruppi: 3, clienti: 3} : {auto: 2, ped: 3, soste: 2, gruppi: 2, clienti: 2};
+  const max = () => qualita === 'alta' ? {auto: 3, ped: 5, soste: 3, gruppi: 7, clienti: 3} : {auto: 2, ped: 3, soste: 2, gruppi: 5, clienti: 2};
   const aPiedi = () => !volo;
 
   function parteAuto(frazione) {
@@ -64284,19 +64284,19 @@ const vita = (() => {
     const vmax = tra(1.0, 1.25); let capo = null;
     L.forEach((p, k) => { Object.assign(p, {ruolo, vivo: true, per, verso, s, v: verso > 0 ? vmax : 0, vmax, fase: rnd()*6, seme: p.seme ?? rnd()*9, eta: p.eta || rnd()*20, lat: L.length === 1 ? .15 : k === 0 ? .36 : k === 1 ? -.36 : 0, latA: 0, coda: k === 2 ? .95 : 0, sosta: null, attesa: 0, capo, dietro: 0, blocco: 0, fermo: false, arrivo: null, ritorno: null}); capo ||= p; p.gr.visible = true; });
   }
-  function nuovoGruppo(subito, banco) {
+  function nuovoGruppo(subito, banco, ospitale) {
     const L = banco ? [banco] : PANCHE.filter(b => !b.g); if (!L.length) return false;
     const b = L[Math.floor(rnd()*L.length)], per = b.vie[Math.floor(rnd()*b.vie.length)]; if (!subito) { su(per, 0, v1); if (inVista(v1, 75)) return false; }
-    const forma = [[2, 0], [2, 1], [1, 1], [1, 2], [0, 2], [0, 3]][banco ? [0, 2, 4][Math.floor(rnd()*3)] : Math.floor(rnd()*6)], se = liberi(p => p.siede).sort(() => rnd() - .5).slice(0, forma[0]), pi = liberi(p => !se.includes(p)).sort(() => rnd() - .5).slice(0, forma[1]);
+    const forma = (ospitale ? [[2, 0], [1, 1], [0, 2]] : [[2, 0], [2, 0], [2, 1], [2, 1], [1, 2], [2, 2], [2, 2], [0, 3], [0, 4]])[Math.floor(rnd()*(ospitale ? 3 : 9))], se = liberi(p => p.siede).sort(() => rnd() - .5).slice(0, forma[0]), pi = liberi(p => !se.includes(p)).sort(() => rnd() - .5).slice(0, forma[1]);
     if (se.length < forma[0] || pi.length < forma[1]) return false;
     const g = {b, L: [...se, ...pi], stato: 'arriva', t: 0, chi: 0, tTurno: 0}, [x, y, z, fx, fy, hs, zq] = b.p, F = [fx, -fy], E = [-F[1], F[0]], X = x, Z = -y, yF = Math.atan2(F[0], F[1]); b.g = g;
     se.forEach((p, i) => { const e = (se.length > 1 ? (i ? .40 : -.40) : (rnd() < .5 ? -.35 : .35)); p.posto = {x: X + E[0]*e - F[0]*.03, y: z, z: Z + E[1]*e - F[1]*.03, ax: X + E[0]*e + F[0]*.52, az: Z + E[1]*e + F[1]*.52, yaw: yF, sed: hs + .105}; });
     const c = [X + F[0]*1.30, Z + F[1]*1.30];
-    pi.forEach((p, i) => { let ox, oz; if (se.length) { const e = pi.length > 1 ? (i ? .48 : -.48) : 0; ox = E[0]*e; oz = E[1]*e; } else { const a = yF + i*2*Math.PI/pi.length + .4, r = pi.length > 2 ? .58 : .48; ox = Math.sin(a)*r; oz = Math.cos(a)*r; } p.posto = {x: c[0] + ox, y: zq, z: c[1] + oz, sed: 0}; });
+    pi.forEach((p, i) => { let ox, oz; if (se.length) { const e = pi.length > 1 ? (i ? .48 : -.48) : 0; ox = E[0]*e; oz = E[1]*e; } else { const a = yF + i*2*Math.PI/pi.length + .4, r = pi.length > 3 ? .70 : pi.length > 2 ? .58 : .48; ox = Math.sin(a)*r; oz = Math.cos(a)*r; } p.posto = {x: c[0] + ox, y: zq, z: c[1] + oz, sed: 0}; });
     const cx = g.L.reduce((s, p) => s + p.posto.x, 0)/g.L.length, cz = g.L.reduce((s, p) => s + p.posto.z, 0)/g.L.length; for (const p of pi) p.posto.yaw = Math.atan2(cx - p.posto.x, cz - p.posto.z);
     for (const p of g.L) { p.seme = rnd()*9; p.eta = rnd()*20; p.foga = 0; }
     incammina(g.L, per, 1, 0, 'gruppo'); for (const p of g.L) p.di = g; GRUPPI.push(g);
-    if (subito) { g.stato = 'parla'; g.t = tra(45, 120); for (const p of g.L) { p.fermo = true; p.v = 0; p.pos.set(p.posto.x, p.posto.y, p.posto.z); p.gr.rotation.y = p.posto.yaw; p.giunto = 2; for (let i = 0; i < 30; i++) posaFerma(p, .1, p.posto.sed, false, 0); } }
+    if (subito) { g.stato = 'parla'; g.t = tra(90, 330); for (const p of g.L) { p.fermo = true; p.v = 0; p.pos.set(p.posto.x, p.posto.y, p.posto.z); p.gr.rotation.y = p.posto.yaw; p.giunto = 2; for (let i = 0; i < 30; i++) posaFerma(p, .1, p.posto.sed, false, 0); } }
     else { g.L[0].arrivo = () => { g.stato = 'prende posto'; for (const p of g.L) { p.fermo = true; p.giunto = 0; } }; for (const p of g.L) muoviPed(p, 0); }
     return true;
   }
@@ -64306,7 +64306,7 @@ const vita = (() => {
         if (p.giunto === 0) { if (vaiA(p, o.sed ? o.ax : o.x, o.y, o.sed ? o.az : o.z, dt)) p.giunto = 1; ok = false; }
         else if (p.giunto === 1) { p.eta += dt; gira(p, o.yaw, dt); posaFerma(p, dt, 0, false, 0); if (Math.abs(angolo(p.gr.rotation.y, o.yaw)) < .12) p.giunto = 2; ok = false; }
         else siedi(p, dt, false, 0); }
-      if (ok) { g.stato = 'parla'; g.t = tra(60, 150); } return false; }
+      if (ok) { g.stato = 'parla'; g.t = tra(150, 330); } return false; }
     if (g.stato === 'parla') { g.t -= dt; if ((g.tTurno -= dt) <= 0) { g.chi = (g.chi + 1 + Math.floor(rnd()*(g.L.length - 1))) % g.L.length; g.tTurno = tra(3.5, 8); g.verso_ = Math.floor(rnd()*9); }
       const lon = g.b.pos.distanceToSquared(camera.position) > 90*90;
       g.L.forEach((p, i) => { if (lon) { p.eta += dt; return; } const altri = g.L.filter(q => q !== p), q = i === g.chi ? altri[(g.verso_ || 0) % altri.length] : g.L[g.chi]; siedi(p, dt, i === g.chi && g.tTurno > .7, angolo(p.gr.rotation.y, Math.atan2(q.pos.x - p.pos.x, q.pos.z - p.pos.z))); });
@@ -64357,7 +64357,7 @@ const vita = (() => {
     const L = o.mete.filter(m => m.tipo === 'negozio' ? !NEGOZI[m.k].occ && attivita() > .6 : (() => { const b = PANCHE[m.k]; return b.g ? b.g.stato === 'parla' && b.g.L.length === 2 && !b.g.ospite : GRUPPI.length <= max().gruppi && !inVista(b.pos, 90); })()); if (!L.length) return false;
     const T = [...new Set(L.map(m => m.tipo))], t = T[Math.floor(rnd()*T.length)], M = L.filter(m => m.tipo === t), m = M[Math.floor(rnd()*M.length)], p = pp[Math.floor(rnd()*pp.length)];
     const u = {p, a, m, per: m.per, stato: 'aspetta', t: 0};
-    if (t === 'panca') { const b = PANCHE[m.k]; if (!b.g && !nuovoGruppo(true, b)) return false; if (p.vivo) return false; u.g = b.g; u.g.ospite = u; }
+    if (t === 'panca') { const b = PANCHE[m.k]; if (!b.g && !nuovoGruppo(true, b, true)) return false; if (p.vivo) return false; u.g = b.g; u.g.ospite = u; }
     else { u.n = NEGOZI[m.k]; u.c = {p, n: u.n, stato: 'arriva', t: 0, aut: u}; u.n.occ = u.c; }
     incammina([p], u.per, 1, 0, 'autista'); Object.assign(p, {fermo: true, v: 0, di: u, auto: a, seme: rnd()*9, foga: 0}); p.gr.visible = false; siedeInAuto(u); for (let i = 0; i < 30; i++) posaFerma(p, .1, .50, false, 0);
     a.aut = u; AUTISTI.push(u); return true;
@@ -64415,7 +64415,9 @@ const vita = (() => {
     tAuto -= dt; if (tAuto <= 0) tAuto = nA < m.auto && parteAuto() ? tra(9, 24)/at : 1.5;
     tPed -= dt; if (tPed <= 0) tPed = nP < m.ped*(at < .6 ? .5 : 1) && parteePed() ? tra(6, 18)/at : 1.5;
     for (const a of AUTO) if (a.vivo) muoviAuto(a, dt);
-    tGru -= dt; if (tGru <= 0) tGru = GRUPPI.length < m.gruppi*(at < .6 ? .5 : 1) && nuovoGruppo() ? tra(15, 40)/at : 3;
+    tGru -= dt; if (tGru <= 0) { tGru = 3; const n = GRUPPI.filter(g => g.stato !== 'parte' && g.stato !== 'si alza' && g.stato !== 'si avvia').length;
+      if (n < m.gruppi*(at < .6 ? .5 : 1)) { const nas = PANCHE.filter(b => !b.g && b.pos.distanceTo(camera.position) > 14 && !inVista(b.pos, 110));      // dove il visitatore non guarda il gruppo e' gia' li'; altrimenti arriva a piedi
+        if (nas.length && n < m.gruppi - 2 ? nuovoGruppo(true, nas[Math.floor(rnd()*nas.length)]) : nuovoGruppo()) tGru = tra(6, 18)/at; } }
     tCli -= dt; if (tCli <= 0) tCli = CLIENTI.length < m.clienti && at > .6 && nuovoCliente() ? tra(8, 25)/at : 3;
     for (let i = GRUPPI.length - 1; i >= 0; i--) if (muoviGruppo(GRUPPI[i], dt)) GRUPPI.splice(i, 1);
     for (let i = CLIENTI.length - 1; i >= 0; i--) if (muoviCliente(CLIENTI[i], dt)) CLIENTI.splice(i, 1);
@@ -64432,10 +64434,12 @@ const vita = (() => {
       dati.auto.forEach(o => strade.push(percorso(o))); dati.pedoni.forEach(o => sentieri.push(percorso(o)));
       for (const p of strade) if (p.nome.startsWith('nuova')) { const altre = strade.filter(q => !q.nome.startsWith('nuova')); for (let i = 60; i < p.P.length; i++) if (altre.some(q => q.P.some(b => Math.hypot(b[0] - p.P[i][0], b[1] - p.P[i][1]) < 2.4))) { p.stop = p.s[i] - 3.5; p.incrocio = [p.P[i][0], -p.P[i][1]]; break; } }
       for (const [n, c] of [['berlina2v', 0xb9bcc0], ['citta', 0xc4c3bd], ['berlina2v', 0x1d2f4c], ['citta', 0x8f1712], ['furgoncino', 0xc8c9c8], ['berlina2v', 0x2a2c2f], ['citta', 0x4f6b7d], ['berlina2v', 0x9b958a]]) AUTO.push(creaAuto(n, c));
-      FOGGE.forEach(o => PED.push(creaPedone(o))); pronta = true; vista();
+      FOGGE.forEach(o => PED.push(creaPedone(o)));
+      { const SOPRA = [0x6b2f3a, 0x2f5d62, 0xa8743c, 0x54618a, 0x7c8a5a, 0x8c8f94, 0xb35a3c, 0x3b3f4a, 0xd0c4ae, 0x4b6a4e, 0x7a4c74, 0x2c4a7a, 0x94674a, 0x5d5a52], CAP = [0x2a1e16, 0x4a3323, 0x8b8680, 0x1c1714, 0x6a4a2c, 0xb4aea6];      // altri abitanti, stesse figure con abiti e capelli diversi
+        for (let i = 0; i < 16; i++) { const o = FOGGE[(i*5 + 2) % FOGGE.length]; PED.push(creaPedone({...o, sopra: SOPRA[i % SOPRA.length], capelli: CAP[(i*5 + 1) % CAP.length], h: o.h + ((i % 5) - 2)*.015})); } } pronta = true; vista();
       (dati.panche || []).forEach(b => PANCHE.push({p: b.p, pos: new THREE.Vector3(b.p[0], b.p[2], -b.p[1]), vie: b.vie.map((p, i) => percorso({nome: 'panca' + i, p}))})); (dati.negozi || []).forEach(o => NEGOZI.push(creaNegozio(o))); (dati.soste || []).forEach(o => soste.push({...o, occ: null, mete: (o.mete || []).map((m, i) => ({...m, per: percorso({nome: 'sosta' + i, p: m.p})}))}));
       if (dati.scuolabus) { const o = dati.scuolabus, per = strade.find(q => q.nome === o.via); SCUOLA = {per, o: {...o, occ: null}, via: percorso({nome: 'scuola', p: o.p}), porta: creaNegozio({nome: 'scuola', porta: o.porta, vie: [o.p]}), L: []}; AUTO.push(creaBus()); BIMBI.forEach(q => PED.push(creaBimbo(q))); }
-      for (let k = 0; k < 20 && GRUPPI.length < 2; k++) nuovoGruppo(true);      // all'apertura due gruppetti sono gia' in piazza e un cliente e' in negozio
+      { const B = PANCHE.slice().sort((a, b) => a.pos.distanceTo(camera.position) + (inVista(a.pos, 60) ? 0 : 40) - b.pos.distanceTo(camera.position) - (inVista(b.pos, 60) ? 0 : 40)); for (const b of B) if (GRUPPI.length < max().gruppi - 1) nuovoGruppo(true, b); }      // all'apertura i gruppi sono gia' alle panchine, prima quelle davanti a chi entra
       nuovoCliente(true);
       for (let k = 0; k < 40 && AUTO.filter(a => a.vivo).length < 1; k++) parteAuto(tra(.15, .5));
       for (let k = 0; k < 40 && PED.filter(a => a.vivo).length < Math.min(4, max().ped); k++) parteePed(tra(.2, .8));
