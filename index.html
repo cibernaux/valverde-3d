@@ -63901,9 +63901,9 @@ const vita = (() => {
     g.setIndex(m.i); if (piatta) g = g.toNonIndexed(); g.computeVertexNormals(); return g;
   }
 
-  // --- persona: 13 ossa, una sola mesh. x = lati, y = alto, z = avanti
+  // --- persona: 15 ossa, una sola mesh. x = lati, y = alto, z = avanti
   const OSSA = [[-1, 0, .93, 0], [0, 0, 1.06, 0], [1, 0, 1.47, 0], [1, -.185, 1.40, 0], [1, .185, 1.40, 0], [3, -.215, 1.13, 0], [4, .215, 1.13, 0],
-    [0, -.088, .92, 0], [0, .088, .92, 0], [7, -.088, .50, 0], [8, .088, .50, 0], [9, -.088, .09, 0], [10, .088, .09, 0]];
+    [0, -.088, .92, 0], [0, .088, .92, 0], [7, -.088, .50, 0], [8, .088, .50, 0], [9, -.088, .09, 0], [10, .088, .09, 0], [5, -.240, .88, 0], [6, .240, .88, 0]];
   function corpo(o) {
     const m = Maglia(), f = o.donna ? 1 : 0, pel = lin(o.pelle), su = lin(o.sopra), gi = lin(o.sotto), ca = lin(o.capelli), sc = lin(o.scarpe);
     const mix = (a, b, y0, y1) => q => { const t = smooth(y0, y1, q[1]); return [a, 1 - t, b, t]; };
@@ -63918,7 +63918,7 @@ const vita = (() => {
       const ax = y => s*(.180 + (1.40 - Math.min(1.40, y))*.105), br = 3 + l, av = 5 + l;
       anelli(m, [[.875, .032, .035], [.90, .035, .038], [1.02, .042, .045], [1.13, .046, .049], [1.25, .048, .053], [1.34, .049, .058], [1.39, .046, .055], [1.425, .036, .044], [1.445, .018, .024]]
         .map(([y, rx, rz]) => ell(ax(y) - (y > 1.38 ? s*(y - 1.38)*.55 : 0), y, 0, rx, rz)), su, q => q[1] > 1.36 ? [br, .65, 1, .35] : mix(av, br, 1.07, 1.19)(q));
-      ovulo(m, [ax(.80), .815, .012], [.024, .082, .040], pel, () => [av, 1, 0, 0], 8, 6);
+      ovulo(m, [ax(.80), .815, .012], [.024, .082, .040], pel, () => [13 + l, 1, 0, 0], 8, 6);
     }
     // busto con giacca, cappotto lungo o gonna
     const lar = f ? .93 : 1, lung = o.lungo ? [[.50, .200, .165], [.62, .190, .155], [.74, .182, .148]] : [];
@@ -63953,7 +63953,14 @@ const vita = (() => {
     {pelle: 0xcb9c7c, sopra: 0x4a5a3c, sotto: 0x6a5c48, capelli: 0x1d1612, scarpe: 0x5a4434, h: 1.80},
     {donna: 1, pelle: 0xcf9f82, sopra: 0x2a2a30, sotto: 0x4a3f4c, capelli: 0x8d8880, scarpe: 0x1e1a1a, gonna: 1, borsa: 0x20201f, h: 1.58},
     {pelle: 0xbf8e6c, sopra: 0x8c8f94, sotto: 0x1f2530, capelli: 0x2b1e16, scarpe: 0xd0cec8, h: 1.73},
-    {donna: 1, pelle: 0xd8ac8e, sopra: 0xb59b78, sotto: 0x35363c, capelli: 0x2a1b13, scarpe: 0x2b211c, lungo: 1, h: 1.70}];
+    {donna: 1, pelle: 0xd8ac8e, sopra: 0xb59b78, sotto: 0x35363c, capelli: 0x2a1b13, scarpe: 0x2b211c, lungo: 1, h: 1.70},
+    {pelle: 0xc69472, sopra: 0x6d3b2a, sotto: 0x2c2f36, capelli: 0xb4b0aa, scarpe: 0x241c18, calvo: 1, h: 1.70},
+    {donna: 1, pelle: 0xd4a585, sopra: 0x8a4f63, sotto: 0x2a3040, capelli: 0x46301f, scarpe: 0x2a2220, lunghi: 1, h: 1.65},
+    {pelle: 0xca9b79, sopra: 0x35506e, sotto: 0x54493c, capelli: 0x2a1f18, scarpe: 0x33271f, h: 1.77},
+    {donna: 1, pelle: 0xcfa07f, sopra: 0x5f6b4a, sotto: 0x3b3540, capelli: 0xa39b90, scarpe: 0x1f1b1a, sciarpa: 0xa8553f, h: 1.61},
+    {pelle: 0xbd8b69, sopra: 0x3b3b3f, sotto: 0x474c55, capelli: 0x8a857f, scarpe: 0x1c1918, sciarpa: 0x7c2f2c, h: 1.72},
+    {donna: 1, pelle: 0xd7ab8c, sopra: 0xc2b7a3, sotto: 0x26303f, capelli: 0x231812, scarpe: 0xc7c1b6, lunghi: 1, h: 1.68},
+    {pelle: 0xc59373, sopra: 0x7d7360, sotto: 0x282c33, capelli: 0x3b2c21, scarpe: 0x47382c, h: 1.75}];
   let matPed = null;
   function creaPedone(o) {
     matPed ||= new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.86, envMapIntensity: 0.45});
@@ -63962,7 +63969,7 @@ const vita = (() => {
     const me = new THREE.SkinnedMesh(corpo(o), matPed); me.add(os[0]); me.updateMatrixWorld(true); me.bind(new THREE.Skeleton(os));
     me.castShadow = me.receiveShadow = true; me.name = 'Pedone'; me.computeBoundingSphere(); me.boundingSphere.radius *= 1.15;
     const gr = new THREE.Group(); gr.add(me); gr.scale.setScalar(o.h/1.755); gr.visible = false; g_.add(gr);
-    return {tipo: 'ped', gr, os, h: o.h, vivo: false, pos: gr.position, dir: new THREE.Vector3(0, 0, 1), fut: new THREE.Vector3(), v: 0, fase: 0};
+    return {tipo: 'ped', gr, os, siede: !o.lungo && !o.gonna, sacchi: [], h: o.h, vivo: false, pos: gr.position, dir: new THREE.Vector3(0, 0, 1), fut: new THREE.Vector3(), v: 0, fase: 0};
   }
   function posa(p, dt) {
     const k = Math.min(1.15, p.v/1.25), A = .40*k, o = p.os, sc = p.h/1.755;
@@ -63975,7 +63982,41 @@ const vita = (() => {
     }
     o[0].position.y = .93 - .83*(1 - giu) - .004; o[0].rotation.y = .09*k*Math.cos(p.fase); o[1].rotation.y = -.17*k*Math.cos(p.fase); o[1].rotation.x = .035*k;
     o[2].rotation.y = p.v < .2 ? .55*Math.sin(p.eta*.55 + p.seme) : .10*Math.sin(p.eta*.4 + p.seme); o[2].rotation.x = p.v < .2 ? .10*Math.sin(p.eta*.31) : 0;
+    for (const s of [0, 1]) { o[0].rotation.x = 0; o[3 + s].rotation.y = 0; o[5 + s].rotation.z = 0; o[13 + s].rotation.set(-.06, 0, 0); }
+    for (const b of p.sacchi) { const s = b.lato; o[3 + s].rotation.x *= .4; o[3 + s].rotation.z = (s ? 1 : -1)*.13; o[5 + s].rotation.x = -.10; b.m.rotation.x = -(o[3 + s].rotation.x + o[5 + s].rotation.x + o[13 + s].rotation.x)*.9 + .05*k*Math.sin(p.fase*2 + s); }
   }
+  // chi parla o ascolta: in piedi o seduto, gesti all'italiana contenuti. Ogni posa e' un bersaglio a cui le ossa tendono con morbidezza
+  function posaFerma(p, dt, sed, parla, sguardo) {
+    const o = p.os, sc = p.h/1.755, T = p.T ||= o.map(() => [0, 0, 0]), t = p.eta, q = 1 - Math.exp(-dt*6), l = 1 - Math.exp(-dt*3.2); for (const a of T) a[0] = a[1] = a[2] = 0;
+    const y = sed ? sed/sc : .926, giro = Math.max(-1, Math.min(1, sguardo));
+    if (sed) { const th = Math.acos(Math.max(0, Math.min(.5, (y - .495)/.42))); for (const s of [0, 1]) { T[7 + s] = [-th, (s ? 1 : -1)*(.10 + .05*p.seme/9), 0]; T[9 + s][0] = th + (s ? .12 : -.02); T[11 + s][0] = -(s ? .12 : -.02); } T[1][0] = .05; }
+    else { const pe = Math.sin(t*.23 + p.seme); T[0][2] = .025*pe; T[1][2] = -.03*pe; for (const s of [0, 1]) { T[7 + s] = [(s ? -.05 : .04), 0, (s ? 1 : -1)*.05 - .025*pe]; T[9 + s][0] = .04; T[11 + s][0] = (s ? .01 : -.08); } }
+    const riposo = s => { const v = (s ? 1 : -1); if (sed) { T[3 + s] = [-.34, -v*.10, v*.08]; T[5 + s] = [-.92, 0, 0]; T[13 + s][0] = .25; } else if (p.seme > 6 && s) { T[3 + s] = [.18, 0, v*.16]; T[5 + s] = [-.62, 0, 0]; } else { T[3 + s] = [.03, 0, v*.07]; T[5 + s] = [-.22, 0, 0]; } };
+    riposo(0); riposo(1);
+    p.foga = lerp(p.foga || 0, parla ? 1 : 0, Math.min(1, dt*3));
+    if (parla) {
+      if ((p.tGesto = (p.tGesto || 0) - dt) <= 0) { p.gesto = Math.floor(rnd()*6); p.mano = rnd() < .7 ? 1 : 0; p.tGesto = tra(1.3, 2.8); }
+      const m = p.mano, b = t*7.5, fa = (s, X, Y, Z, E, P, W) => { const v = s ? 1 : -1; T[3 + s] = [X, -v*Y, v*Z]; T[5 + s] = [E, 0, 0]; T[13 + s] = [P, 0, v*(W || 0)]; };
+      if (p.gesto === 0) fa(m, -.42, .20, .10, -1.72 + .10*Math.sin(b), .28 + .30*Math.sin(b), 0);                                 // la mano raccolta che va su e giu'
+      else if (p.gesto === 1) for (const s of [0, 1]) fa(s, -.24, -.22, .16, -1.28 + .07*Math.sin(t*3), -.30, .35);                  // palmi aperti
+      else if (p.gesto === 2) fa(m, -.40, .62, .06, -1.92, .15, 0);                                                                // mano al petto
+      else if (p.gesto === 3) fa(m, -.45, .10 + .22*Math.sin(t*4), .12, -1.42 + .12*Math.cos(t*4), .1, .1);                          // gira la mano spiegando
+      else if (p.gesto === 4) fa(m, -.62, -.30 + .08*Math.sin(t*3), .16, -.88, -.15, .15);                                          // indica di lato
+    }
+    T[1][1] = giro*.18; T[2][1] = giro*.75; T[2][0] = parla ? .05*Math.sin(t*3.1) : (Math.sin(t*.7 + p.seme) > .72 ? .11*Math.max(0, Math.sin(t*7)) : .02); T[2][2] = parla ? .05*Math.sin(t*1.7) : .03;
+    o.forEach((b, i) => { const k = i === 0 || i > 6 && i < 13 ? l : q, r = b.rotation; r.x += (T[i][0] - r.x)*k; r.y += (T[i][1] - r.y)*k; r.z += (T[i][2] - r.z)*k; });
+    o[0].position.y += (y - o[0].position.y)*l;
+  }
+  // sacchetti della spesa, appesi alla mano
+  let geoSac = null; const mSac = [];
+  function daiSacchi(p, n) {
+    if (!geoSac) { const m = Maglia(), c = [1, 1, 1], M = [.45, .42, .38]; const R = [[-.33, .115, .055], [-.325, .125, .062], [-.10, .130, .066], [-.055, .128, .050]].map(([y, a, b]) => [[a, b], [-a, b], [-a, -b], [a, -b]].map(([x, z]) => [z, y, x])); anelli(m, R, c, null, [true, false]);
+      for (const x of [-.03, .03]) for (const z of [-.05, .05]) { const A = [x, -.06, z], B = [x*.3, .0, z*.35]; anelli(m, [A, B].map(([a, b, d]) => [[a + .004, b, d], [a, b, d + .004], [a - .004, b, d], [a, b, d - .004]]), M, null); }
+      geoSac = geo(m, true); for (const c of [0xb98f60, 0xe6e1d6, 0x6f8f5e, 0xc7b48f]) mSac.push(new THREE.MeshStandardMaterial({color: c, vertexColors: true, roughness: .8, side: THREE.DoubleSide})); }
+    togliSacchi(p);
+    for (let i = 0; i < n; i++) { const lato = i % 2 ? 0 : 1, m = new THREE.Mesh(geoSac, mSac[Math.floor(rnd()*mSac.length)]); m.castShadow = true; m.position.set(i > 1 ? .05 : 0, -.12, i > 1 ? .07 : 0); m.scale.setScalar(tra(.85, 1.15)); m.rotation.y = i > 1 ? .25 : 0; p.os[13 + lato].add(m); p.sacchi.push({m, lato}); }
+  }
+  const togliSacchi = p => { for (const b of p.sacchi) b.m.removeFromParent(); p.sacchi = []; };
 
   // --- automobile: scocca per sezioni con passaruota veri, abitacolo vetrato con montanti. z = avanti
   const tab = (T, u) => { let i = 0; while (i < T.length - 2 && u > T[i + 1][0]) i++; const [a, x] = T[i], [b, y] = T[i + 1]; return lerp(x, y, smooth(a, b, u)); };
@@ -64053,8 +64094,10 @@ const vita = (() => {
     const stop = mAuto.st.clone(); met(F.st, stop, false);
     for (const a of f.ax) { const o = met(F.wh, mAuto.wh); o.position.set(0, f.r, a); ruote.push(o); }
     const l = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 9).rotateX(-Math.PI/2), mAuto.luce); l.position.set(0, .07, f.L/2 + 4.3); gr.add(l); fogliame.push(l);
+    mAuto.fr ||= new THREE.MeshStandardMaterial({color: 0xff8a10, emissive: 0xff7a00, emissiveIntensity: 2.4});
+    const frecce = [-1, 1].map(s => { const m = Maglia(); ovulo(m, [s*f.W*.90, .70, f.L/2 - .22], [.075, .04, .09], [1, 1, 1], null, 8, 5); ovulo(m, [s*f.W*.88, .92, -f.L/2 + .10], [.06, .05, .07], [1, 1, 1], null, 8, 5); const o = met(geo(m), mAuto.fr, false); o.visible = false; return o; });
     gr.visible = false; gr.rotation.order = 'YXZ'; gr.name = 'Auto'; g_.add(gr);
-    return {tipo: 'auto', gr, ruote, stop, L: f.L, r: f.r, passo: f.ax, vivo: false, pos: gr.position, dir: new THREE.Vector3(0, 0, 1), v: 0};
+    return {tipo: 'auto', gr, ruote, stop, frecce, L: f.L, r: f.r, passo: f.ax, vivo: false, pos: gr.position, dir: new THREE.Vector3(0, 0, 1), v: 0};
   }
 
   // --- percorsi
@@ -64070,9 +64113,12 @@ const vita = (() => {
     const S = per.s, n = S.length; s = Math.min(per.lung, Math.max(0, s)); let i = Math.min(n - 2, Math.max(0, Math.floor(s/per.lung*(n - 1)))); while (i > 0 && S[i] > s) i--; while (i < n - 2 && S[i + 1] < s) i++;
     const t = (s - S[i])/Math.max(1e-6, S[i + 1] - S[i]), a = per.P[i], b = per.P[i + 1]; out.set(lerp(a[0], b[0], t), lerp(a[2], b[2], t), -lerp(a[1], b[1], t)); return i;
   }
+  function norm(per, i) { const P = per.P, n = P.length, a = P[Math.max(0, i - 2)], b = P[Math.min(n - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1])/l, (b[0] - a[0])/l]; }      // destra della marcia, in coordinate della scena (x, z)
+  const latSosta = (o, s) => { const d = s - o.s; return d < 0 ? smooth(-13, -2.2, d) : 1 - smooth(2, 12, d); };
+  function suA(a, s, out) { const i = su(a.per, s, out); if (a.sp) { const k = latSosta(a.sp, s); if (k > 0) { const n0 = norm(a.per, i), n1 = norm(a.per, i + 1), t = sat((s - a.per.s[i])/Math.max(1e-6, a.per.s[i + 1] - a.per.s[i])); out.x += lerp(n0[0], n1[0], t)*a.sp.lat*k; out.z += lerp(n0[1], n1[1], t)*a.sp.lat*k; out.y += a.sp.dz*k; } } return i; }
   const inVista = (p, dMax) => p.distanceTo(camera.position) < dMax && (sfera.set(v2.copy(p).setY(p.y + 1), 2.6), frus.intersectsSphere(sfera));
   const attivita = () => ora < 7 ? .35 : ora < 8.5 ? .7 : ora < 20 ? 1 : .5;
-  const max = () => qualita === 'alta' ? {auto: 3, ped: 7} : {auto: 2, ped: 4};
+  const max = () => qualita === 'alta' ? {auto: 3, ped: 5, soste: 3, gruppi: 3, clienti: 3} : {auto: 2, ped: 3, soste: 2, gruppi: 2, clienti: 2};
   const aPiedi = () => !volo;
 
   function parteAuto(frazione) {
@@ -64080,7 +64126,9 @@ const vita = (() => {
     const per = strade[Math.floor(rnd()*strade.length)], a = lib[Math.floor(rnd()*lib.length)], s = frazione == null ? a.L : per.lung*frazione;
     su(per, s, v1); if (frazione == null && inVista(v1, 140)) return false;
     for (const b of AUTO) if (b.vivo && b.pos.distanceTo(v1) < 14) return false;
-    Object.assign(a, {vivo: true, per, s, v: 6, vmax: tra(7, 9.5), ferma: 0, frena: 0}); a.gr.visible = true; passati.auto++; muoviAuto(a, 0); return true;
+    Object.assign(a, {vivo: true, per, s, v: 6, vmax: tra(7, 9.5), ferma: 0, frena: 0, sp: null, tPark: 0});
+    if (rnd() < .65 && AUTO.filter(b => b.vivo && b.sp && !b.sp.fatto).length < max().soste) { const L = soste.filter(o => o.via === per.nome && !o.occ && o.s > s + 24); if (L.length) { const o = L[Math.floor(rnd()*L.length)]; o.occ = a; a.sp = {o, s: o.s, lat: o.lat, dz: o.dz, fatto: false}; } }
+    a.gr.visible = true; passati.auto++; muoviAuto(a, 0); return true;
   }
   function parteePed(frazione) {
     const lib = PED.filter(a => !a.vivo); if (!lib.length) return false;
@@ -64091,12 +64139,12 @@ const vita = (() => {
     for (let k = 0; k < (coppia ? 2 : 1); k++) {
       const p = lib.splice(Math.floor(rnd()*lib.length), 1)[0]; let sosta = null;
       if (!coppia && rnd() < .4) { const q = per.lung*tra(.3, .7), j = su(per, q, v1); if (!per.P[j][3] && per.P[j][4] > .9) sosta = q; }
-      Object.assign(p, {vivo: true, per, verso, s, v: vmax, vmax, fase: capo ? capo.fase + .4 : rnd()*6, seme: rnd()*9, eta: rnd()*20, lat: coppia ? (k ? -.36 : .36) : tra(.08, .30), latA: 0, sosta, tSosta: tra(4, 9), attesa: 0, capo, dietro: .05, blocco: 0});
+      Object.assign(p, {ruolo: 'passa', vivo: true, per, verso, s, v: vmax, vmax, fase: capo ? capo.fase + .4 : rnd()*6, seme: rnd()*9, eta: rnd()*20, lat: coppia ? (k ? -.36 : .36) : tra(.08, .30), latA: 0, sosta, tSosta: tra(4, 9), attesa: 0, capo, dietro: .05, blocco: 0});
       capo ||= p; p.gr.visible = true; passati.pedoni++; muoviPed(p, 0);
     }
     return true;
   }
-  const via = m => { m.vivo = false; m.gr.visible = false; };
+  const via = m => { m.vivo = false; m.gr.visible = false; if (m.sp) { m.sp.o.occ = null; m.sp = null; } if (m.sacchi) { togliSacchi(m); m.fermo = false; m.arrivo = null; m.coda = 0; m.capo = null; } };
 
   function muoviAuto(a, dt) {
     let vt = a.vmax, libero = 99; const muso = a.s + a.L/2;
@@ -64105,13 +64153,22 @@ const vita = (() => {
     for (const b of AUTO) if (b.vivo && b !== a && b.pos.distanceTo(a.pos) < 32) for (const t of [-.38, 0, .38]) vicini.push([b.pos.x + b.dir.x*b.L*t, b.pos.z + b.dir.z*b.L*t, b.dir.x*a.dir.x + b.dir.z*a.dir.z < -.3 ? 1.3 : 1.55]);
     for (const p of PED) if (p.vivo && p.pos.distanceTo(a.pos) < 28) { const r = a.ferma > 5 ? (p.v < .1 ? .98 : 1.1) : 1.35; vicini.push([p.pos.x, p.pos.z, r], [p.pos.x + p.dir.x*p.v*1.1, p.pos.z + p.dir.z*p.v*1.1, r]); if ((p.attesa > 0 && p.attesa < 9) || (p.corsia && a.ferma < 6)) vicini.push([p.fut.x, p.fut.z, 1.3]); }
     if (aPiedi() && camera.position.distanceTo(a.pos) < 28) vicini.push([camera.position.x, camera.position.z, 1.45]);
-    if (vicini.length) for (let k = 0; k <= 22 && libero > 90; k++) { const m = muso + k*.9; if (m > a.per.lung) break; su(a.per, m, v1); for (const [x, z, r] of vicini) if ((x - v1.x)**2 + (z - v1.z)**2 < r*r) { libero = k*.9; break; } }
+    let freccia = 0;
+    if (a.sp) { const o = a.sp, d = o.s - a.s;
+      if (!o.fatto) { if (d < 30) freccia = -1; if (d < 14) vt = Math.min(vt, 3.2); vt = Math.min(vt, Math.max(d > .06 ? .22 : 0, Math.sqrt(2*1.1*Math.max(0, d))));
+        if (d <= .06) { vt = 0; if (a.v < .25) { a.v = 0; a.tPark ||= tra(28, 75); if ((a.tPark -= dt) <= 6) freccia = 1; else freccia = a.tPark > a.tPark0 - 2 ? -1 : 0; a.tPark0 ||= a.tPark; if (a.tPark <= 0) { a.tPark = .01;      // riparte solo a strada libera
+          let ok = true; for (const b of AUTO) if (b.vivo && b !== a && b.v > .5) { const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, av = dx*a.dir.x + dz*a.dir.z, la = Math.abs(dx*a.dir.z - dz*a.dir.x); if (av < 8 && av > -26 && la < 3.6) ok = false; }
+          if (ok) { o.fatto = true; a.tPark = a.tPark0 = 0; soste_fatte++; } } } } }
+      else { if (d > -13) { vt = Math.min(vt, 3.4); freccia = d > -7 ? 1 : 0; } else { o.o.occ = null; a.sp = null; } } }
+    a.tLamp = freccia ? (a.tLamp || 0) + dt : 0; a.frecce[0].visible = freccia < 0 && a.tLamp % .8 < .45; a.frecce[1].visible = freccia > 0 && a.tLamp % .8 < .45;
+    const fermaInSosta = a.sp && !a.sp.fatto && a.v === 0 && a.tPark > 0;
+    if (vicini.length) for (let k = 0; k <= 22 && libero > 90; k++) { const m = muso + k*.9; if (m > a.per.lung) break; suA(a, m, v1); for (const [x, z, r] of vicini) if ((x - v1.x)**2 + (z - v1.z)**2 < r*r) { libero = k*.9; break; } }
     if (libero < 90) vt = Math.min(vt, Math.sqrt(2*2.6*Math.max(0, libero - 1.6)));
     const acc = vt > a.v ? 1.6 : libero < 6 ? -7 : -3.2, v0 = a.v; a.v = acc > 0 ? Math.min(vt, a.v + acc*dt) : Math.max(vt, a.v + acc*dt); if (a.v < .05 && vt < .3) a.v = 0;
-    a.ferma = a.v < .4 ? a.ferma + dt : 0; a.frena = dt ? lerp(a.frena, (v0 - a.v)/dt > .8 || a.v < .3 ? 1 : 0, Math.min(1, dt*10)) : 0;
+    a.ferma = a.v < .4 ? a.ferma + dt : 0; a.frena = dt ? lerp(a.frena, !fermaInSosta && ((v0 - a.v)/dt > .8 || a.v < .3) ? 1 : 0, Math.min(1, dt*10)) : 0;
     a.s += a.v*dt;
     if (a.s > a.per.lung - a.L) return via(a);
-    su(a.per, a.s + a.passo[0], v1); su(a.per, a.s + a.passo[1], v2);              // assi posteriore e anteriore sul tracciato: imbardata e beccheggio reali
+    suA(a, a.s + a.passo[0], v1); suA(a, a.s + a.passo[1], v2);              // assi posteriore e anteriore sul tracciato: imbardata e beccheggio reali
     a.dir.subVectors(v2, v1); const pit = Math.atan2(a.dir.y, Math.hypot(a.dir.x, a.dir.z)); a.dir.y = 0; a.dir.normalize();
     const t = -a.passo[0]/(a.passo[1] - a.passo[0]); a.pos.lerpVectors(v1, v2, t); a.gr.rotation.set(-pit, Math.atan2(a.dir.x, a.dir.z), 0);
     for (const r of a.ruote) r.rotation.x += a.v*dt/a.r;
@@ -64132,6 +64189,7 @@ const vita = (() => {
     }
     for (const a of AUTO) if (a.vivo) { const dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z; if (dx*dx + dz*dz < 16 && dx*p.dir.x + dz*p.dir.z > 0) { const lx = Math.abs((p.pos.x + p.dir.x*1.0 - a.pos.x)*a.dir.z - (p.pos.z + p.dir.z*1.0 - a.pos.z)*a.dir.x), ly = Math.abs((p.pos.x + p.dir.x - a.pos.x)*a.dir.x + (p.pos.z + p.dir.z - a.pos.z)*a.dir.z); if (lx < 1.15 && ly < a.L/2 + .3) { vt = 0; if (!p.capo && a.v < .1 && p.v < .1 && (p.stallo = (p.stallo || 0) + dt) > 3) { p.verso *= -1; p.stallo = 0; } } } }      // auto ferma sul cammino: torna indietro
     p.v += Math.max(-3*dt, Math.min(2*dt, vt - p.v)); p.s += p.v*p.verso*dt;
+    if (p.arrivo && p.verso > 0 && p.s >= per.lung - .02) { p.s = per.lung; return p.arrivo(); }
     if (p.s <= 0 || p.s >= per.lung) {
       if ((p.s <= 0) === (p.verso < 0)) { if (c && c.vivo) { p.s = Math.min(per.lung, Math.max(0, p.s)); } else if (inVista(p.pos, 75)) p.verso *= -1; else { via(p); for (const q of PED) if (q.capo === p && q.vivo) via(q); return; } }
       p.s = Math.min(per.lung, Math.max(0, p.s));
@@ -64141,24 +64199,111 @@ const vita = (() => {
     let lt = Math.sign(p.lat)*Math.min(Math.abs(p.lat), largo); if (p.blocco >= 2.5) lt = Math.min(.7, largo);
     for (const a of AUTO) if (a.vivo && a.v > .3) { const dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, l = dx*a.dir.x + dz*a.dir.z, t = dx*a.dir.z - dz*a.dir.x;      // si scosta dall'auto che passa accanto
       if (l > -a.L/2 && l < 10 && Math.abs(t) < 1.7) lt = Math.sign(t*(-p.dir.z*a.dir.z - p.dir.x*a.dir.x))*Math.min(.6, largo); }
-    p.latA = dt ? lerp(p.latA, lt, Math.min(1, dt*2)) : lt; p.dietro = c ? .05 + .85*(1 - Math.min(1, largo/.36)) : 0;
+    p.latA = dt ? lerp(p.latA, lt, Math.min(1, dt*2)) : lt; p.dietro = c ? .05 + .85*(1 - Math.min(1, largo/.36)) + (p.coda || 0) : 0;
     p.pos.set(v1.x - p.dir.z*p.latA, v1.y, v1.z + p.dir.x*p.latA); p.gr.rotation.y = Math.atan2(p.dir.x, p.dir.z);
     if (dt === 0 || p.pos.distanceToSquared(camera.position) < 90*90) posa(p, dt);
   }
+  // --- gruppetti alle panchine: arrivano a piedi, si siedono o restano in piedi, parlano a turno, poi se ne vanno
+  const PANCHE = [], NEGOZI = [], soste = [], GRUPPI = [], CLIENTI = []; let tGru = 20, tCli = 8, soste_fatte = 0;
+  const angolo = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2*Math.PI; while (d < -Math.PI) d += 2*Math.PI; return d; };
+  const liberi = f => PED.filter(p => !p.vivo && (!f || f(p)));
+  function gira(p, yaw, dt) { p.gr.rotation.y += angolo(p.gr.rotation.y, yaw)*(1 - Math.exp(-dt*5)); p.dir.set(Math.sin(p.gr.rotation.y), 0, Math.cos(p.gr.rotation.y)); }
+  function vaiA(p, x, y, z, dt, vmax = .95) {      // cammina dritto fino a un punto vicino
+    p.eta += dt; const dx = x - p.pos.x, dz = z - p.pos.z, d = Math.hypot(dx, dz); if (d < .05) { p.v = 0; p.pos.set(x, y, z); return true; }
+    p.v += Math.max(-3*dt, Math.min(2*dt, Math.min(vmax, .25 + d*1.6) - p.v)); const q = Math.min(d, p.v*dt); p.pos.x += dx/d*q; p.pos.z += dz/d*q; p.pos.y += (y - p.pos.y)*Math.min(1, q/d*1.6); if (d > .12) gira(p, Math.atan2(dx, dz), dt*1.6); posa(p, dt); return false;
+  }
+  function incammina(L, per, verso, s, ruolo) {
+    const vmax = tra(1.0, 1.25); let capo = null;
+    L.forEach((p, k) => { Object.assign(p, {ruolo, vivo: true, per, verso, s, v: verso > 0 ? vmax : 0, vmax, fase: rnd()*6, seme: p.seme ?? rnd()*9, eta: p.eta || rnd()*20, lat: L.length === 1 ? .15 : k === 0 ? .36 : k === 1 ? -.36 : 0, latA: 0, coda: k === 2 ? .95 : 0, sosta: null, attesa: 0, capo, dietro: 0, blocco: 0, fermo: false, arrivo: null}); capo ||= p; p.gr.visible = true; });
+  }
+  function nuovoGruppo(subito) {
+    const L = PANCHE.filter(b => !b.g && (!subito || !b.lontana)); if (!L.length) return false;
+    const b = L[Math.floor(rnd()*L.length)], per = b.vie[Math.floor(rnd()*b.vie.length)]; if (!subito) { su(per, 0, v1); if (inVista(v1, 75)) return false; }
+    const forma = [[2, 0], [2, 1], [1, 1], [1, 2], [0, 2], [0, 3]][Math.floor(rnd()*6)], se = liberi(p => p.siede).sort(() => rnd() - .5).slice(0, forma[0]), pi = liberi(p => !se.includes(p)).sort(() => rnd() - .5).slice(0, forma[1]);
+    if (se.length < forma[0] || pi.length < forma[1]) return false;
+    const g = {b, L: [...se, ...pi], stato: 'arriva', t: 0, chi: 0, tTurno: 0}, [x, y, z, fx, fy, hs, zq] = b.p, F = [fx, -fy], E = [-F[1], F[0]], X = x, Z = -y, yF = Math.atan2(F[0], F[1]); b.g = g;
+    se.forEach((p, i) => { const e = (se.length > 1 ? (i ? .40 : -.40) : (rnd() < .5 ? -.35 : .35)); p.posto = {x: X + E[0]*e - F[0]*.03, y: z, z: Z + E[1]*e - F[1]*.03, ax: X + E[0]*e + F[0]*.52, az: Z + E[1]*e + F[1]*.52, yaw: yF, sed: hs + .105}; });
+    const c = [X + F[0]*1.30, Z + F[1]*1.30];
+    pi.forEach((p, i) => { let ox, oz; if (se.length) { const e = pi.length > 1 ? (i ? .48 : -.48) : 0; ox = E[0]*e; oz = E[1]*e; } else { const a = yF + i*2*Math.PI/pi.length + .4, r = pi.length > 2 ? .58 : .48; ox = Math.sin(a)*r; oz = Math.cos(a)*r; } p.posto = {x: c[0] + ox, y: zq, z: c[1] + oz, sed: 0}; });
+    const cx = g.L.reduce((s, p) => s + p.posto.x, 0)/g.L.length, cz = g.L.reduce((s, p) => s + p.posto.z, 0)/g.L.length; for (const p of pi) p.posto.yaw = Math.atan2(cx - p.posto.x, cz - p.posto.z);
+    for (const p of g.L) { p.seme = rnd()*9; p.eta = rnd()*20; p.foga = 0; }
+    incammina(g.L, per, 1, 0, 'gruppo'); for (const p of g.L) p.di = g; GRUPPI.push(g);
+    if (subito) { g.stato = 'parla'; g.t = tra(45, 120); for (const p of g.L) { p.fermo = true; p.v = 0; p.pos.set(p.posto.x, p.posto.y, p.posto.z); p.gr.rotation.y = p.posto.yaw; p.giunto = 2; for (let i = 0; i < 30; i++) posaFerma(p, .1, p.posto.sed, false, 0); } }
+    else { g.L[0].arrivo = () => { g.stato = 'prende posto'; for (const p of g.L) { p.fermo = true; p.giunto = 0; } }; for (const p of g.L) muoviPed(p, 0); }
+    return true;
+  }
+  function muoviGruppo(g, dt) {
+    if (g.stato === 'arriva' || g.stato === 'parte') { if (!g.L.some(p => p.vivo && p.di === g)) { g.b.g = null; return true; } return false; }
+    if (g.stato === 'prende posto') { let ok = true; for (const p of g.L) { const o = p.posto;
+        if (p.giunto === 0) { if (vaiA(p, o.sed ? o.ax : o.x, o.y, o.sed ? o.az : o.z, dt)) p.giunto = 1; ok = false; }
+        else if (p.giunto === 1) { p.eta += dt; gira(p, o.yaw, dt); posaFerma(p, dt, 0, false, 0); if (Math.abs(angolo(p.gr.rotation.y, o.yaw)) < .12) p.giunto = 2; ok = false; }
+        else siedi(p, dt, false, 0); }
+      if (ok) { g.stato = 'parla'; g.t = tra(60, 150); } return false; }
+    if (g.stato === 'parla') { g.t -= dt; if ((g.tTurno -= dt) <= 0) { g.chi = (g.chi + 1 + Math.floor(rnd()*(g.L.length - 1))) % g.L.length; g.tTurno = tra(3.5, 8); g.verso_ = Math.floor(rnd()*9); }
+      const lon = g.b.pos.distanceToSquared(camera.position) > 90*90;
+      g.L.forEach((p, i) => { if (lon) { p.eta += dt; return; } const altri = g.L.filter(q => q !== p), q = i === g.chi ? altri[(g.verso_ || 0) % altri.length] : g.L[g.chi]; siedi(p, dt, i === g.chi && g.tTurno > .7, angolo(p.gr.rotation.y, Math.atan2(q.pos.x - p.pos.x, q.pos.z - p.pos.z))); });
+      if (g.t <= 0) { g.stato = 'si alza'; g.t = 1.5; } return false; }
+    if (g.stato === 'si alza') { g.t -= dt; for (const p of g.L) { const o = p.posto; p.eta += dt; if (o.sed) { const k = 1 - Math.exp(-dt*3); p.pos.x += (o.ax - p.pos.x)*k; p.pos.z += (o.az - p.pos.z)*k; } posaFerma(p, dt, 0, false, 0); }
+      if (g.t <= 0) { g.stato = 'si avvia'; g.per = g.b.vie[Math.floor(rnd()*g.b.vie.length)]; for (const p of g.L) { p.giunto = 0; p.v = 0; } } return false; }
+    if (g.stato === 'si avvia') { let ok = true; const per = g.per; su(per, per.lung, v1); const a = v1.clone(); su(per, per.lung - .7, v2); const d = v2.clone().sub(a).setY(0).normalize();
+      g.L.forEach((p, k) => { const lt = g.L.length === 1 ? 0 : k === 0 ? .36 : k === 1 ? -.36 : 0, co = k === 2 ? .9 : 0; if (p.giunto) { gira(p, Math.atan2(d.x, d.z), dt); posaFerma(p, dt, 0, false, 0); } else { ok = false; if (vaiA(p, a.x - d.z*lt - d.x*co, a.y, a.z + d.x*lt - d.z*co, dt)) p.giunto = 1; } });
+      if (ok) { incammina(g.L, per, -1, per.lung, 'gruppo'); g.L.forEach((p, k) => { p.latA = p.lat; if (k === 0) p.arrivo = () => { p.verso = -1; }; }); g.stato = 'parte'; } return false; }
+  }
+  function siedi(p, dt, parla, sguardo) { const o = p.posto, k = 1 - Math.exp(-dt*3); p.eta += dt; p.v = 0; p.pos.x += (o.x - p.pos.x)*k; p.pos.z += (o.z - p.pos.z)*k; gira(p, o.yaw, dt); posaFerma(p, dt, o.sed, parla, sguardo); }
+
+  // --- clienti dei negozi: entrano dalla porta vera del modello, dopo un po' escono con uno o piu' sacchetti
+  let mPorta = null;
+  function creaNegozio(o) {
+    mPorta ||= {buio: new THREE.MeshStandardMaterial({color: 0x17120e, roughness: 1, envMapIntensity: .15, emissive: 0xffc98a, emissiveIntensity: 0}), telaio: new THREE.MeshStandardMaterial({color: 0x33302d, roughness: .5, metalness: .3}), vetro: new THREE.MeshStandardMaterial({color: 0x28343a, roughness: .08, metalness: .1, envMapIntensity: 1.5, transparent: true, opacity: .55, side: THREE.DoubleSide})};
+    const [x, y, z, nx, ny, w, h] = o.porta, gr = new THREE.Group(), due = w > 1.3, la = due ? w/2 : w, ax = due ? w/4 : 0, ret = o.nome === 'farmacia' ? -.03 : .165;
+    gr.position.set(x, z, -y); gr.rotation.y = Math.atan2(nx, -ny); const b = new THREE.Mesh(new THREE.PlaneGeometry(la, h - .02), mPorta.buio); b.position.set(ax, h/2, -ret); b.receiveShadow = true; gr.add(b);
+    const anta = new THREE.Group(), pz = (sx, sy, px, py, m, sz = .045) => { const q = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); q.position.set(px, py, 0); q.castShadow = m !== mPorta.vetro; anta.add(q); };
+    anta.position.set(ax + la/2, 0, -ret + .03); pz(.07, h - .03, -.035, h/2, mPorta.telaio); pz(.07, h - .03, -la + .035, h/2, mPorta.telaio); pz(la - .14, .10, -la/2, .06, mPorta.telaio); pz(la - .14, .08, -la/2, h - .06, mPorta.telaio); pz(la - .14, h - .24, -la/2, h/2, mPorta.vetro, .012); pz(.03, .28, -la + .08, 1.05, mPorta.telaio, .10); gr.add(anta);
+    gr.visible = false; gr.name = 'Porta_negozio'; g_.add(gr); const n = [nx, -ny], e = [Math.cos(gr.rotation.y), -Math.sin(gr.rotation.y)], cx = x + e[0]*ax, cz = -y + e[1]*ax;
+    return {nome: o.nome, vie: o.vie.map((p, i) => percorso({nome: o.nome + i, p})), gr, anta, ap: 0, vuole: 0, dentro: 0, fuori: [cx + n[0]*.85, o.vie[0][o.vie[0].length - 1][2], cz + n[1]*.85], soglia: [cx + n[0]*.12, z, cz + n[1]*.12], buio: [cx - n[0]*.75, z, cz - n[1]*.75], pos: new THREE.Vector3(x, z, -y), n};
+  }
+  function nuovoCliente(subito) {
+    const L = NEGOZI.filter(n => !n.occ); if (!L.length) return false; const n = L[Math.floor(rnd()*L.length)], per = n.vie[Math.floor(rnd()*n.vie.length)], pp = liberi(); if (!pp.length) return false;
+    if (!subito) { su(per, 0, v1); if (inVista(v1, 75)) return false; }
+    const p = pp[Math.floor(rnd()*pp.length)], c = {p, n, stato: 'arriva', t: 0}; p.seme = rnd()*9; incammina([p], per, 1, 0, 'cliente'); n.occ = p.di = c; CLIENTI.push(c);
+    p.arrivo = () => { p.fermo = true; c.stato = 'davanti'; };
+    if (subito) { p.fermo = true; p.v = 0; p.gr.visible = false; p.pos.set(...n.buio); c.stato = 'dentro'; c.t = tra(5, 22); } else muoviPed(p, 0);
+    return true;
+  }
+  function muoviCliente(c, dt) {
+    const {p, n} = c; if (!p.vivo || p.di !== c) { n.occ = null; n.vuole = 0; return true; }
+    if (c.stato === 'davanti') { if (vaiA(p, ...n.fuori, dt)) { c.stato = 'apre'; c.t = .9; } }
+    else if (c.stato === 'apre') { n.vuole = 1; c.t -= dt; p.eta += dt; gira(p, Math.atan2(-n.n[0], -n.n[1]), dt); posaFerma(p, dt, 0, false, 0); if (c.t <= 0) c.stato = 'entra'; }
+    else if (c.stato === 'entra') { if (vaiA(p, ...n.buio, dt)) { p.gr.visible = false; n.vuole = 0; c.stato = 'dentro'; c.t = tra(14, 40); entrati++; } }
+    else if (c.stato === 'dentro') { if ((c.t -= dt) <= 0) { daiSacchi(p, rnd() < .55 ? 1 : rnd() < .7 ? 2 : 3); n.vuole = 1; c.stato = 'apre da dentro'; c.t = .8; } }
+    else if (c.stato === 'apre da dentro') { if ((c.t -= dt) <= 0) { p.gr.visible = true; p.gr.rotation.y = Math.atan2(n.n[0], n.n[1]); p.v = 0; c.stato = 'esce'; } }
+    else if (c.stato === 'esce') { if (vaiA(p, ...n.fuori, dt)) { n.vuole = 0; usciti++; c.stato = 'si avvia'; c.per = n.vie[Math.floor(rnd()*n.vie.length)]; } }
+    else if (c.stato === 'si avvia') { su(c.per, c.per.lung, v1); if (vaiA(p, v1.x, v1.y, v1.z, dt)) { incammina([p], c.per, -1, c.per.lung, 'cliente'); p.lat = 0; p.arrivo = () => { p.verso = -1; }; c.stato = 'parte'; } }
+    return false;
+  }
+  let entrati = 0, usciti = 0;
   function passo(dt) {
-    const m = max(), at = attivita(), nA = AUTO.filter(a => a.vivo).length, nP = PED.filter(a => a.vivo).length;
+    const m = max(), at = attivita(), nA = AUTO.filter(a => a.vivo && !(a.tPark > 0)).length, nP = PED.filter(a => a.vivo && a.ruolo === 'passa').length;
     tAuto -= dt; if (tAuto <= 0) tAuto = nA < m.auto && parteAuto() ? tra(9, 24)/at : 1.5;
     tPed -= dt; if (tPed <= 0) tPed = nP < m.ped*(at < .6 ? .5 : 1) && parteePed() ? tra(6, 18)/at : 1.5;
     for (const a of AUTO) if (a.vivo) muoviAuto(a, dt);
-    for (const p of PED) if (p.vivo && !p.capo) muoviPed(p, dt);
-    for (const p of PED) if (p.vivo && p.capo) { if (!p.capo.vivo) p.capo = null; muoviPed(p, dt); }
+    tGru -= dt; if (tGru <= 0) tGru = GRUPPI.length < m.gruppi*(at < .6 ? .5 : 1) && nuovoGruppo() ? tra(15, 40)/at : 3;
+    tCli -= dt; if (tCli <= 0) tCli = CLIENTI.length < m.clienti && at > .6 && nuovoCliente() ? tra(8, 25)/at : 3;
+    for (let i = GRUPPI.length - 1; i >= 0; i--) if (muoviGruppo(GRUPPI[i], dt)) GRUPPI.splice(i, 1);
+    for (let i = CLIENTI.length - 1; i >= 0; i--) if (muoviCliente(CLIENTI[i], dt)) CLIENTI.splice(i, 1);
+    for (const n of NEGOZI) { n.ap += (n.vuole - n.ap)*(1 - Math.exp(-dt*4)); n.gr.visible = n.ap > .02; n.anta.rotation.y = 1.45*n.ap; }
+    for (const p of PED) if (p.vivo && !p.capo && !p.fermo) muoviPed(p, dt);
+    for (const p of PED) if (p.vivo && p.capo && !p.fermo) { if (!p.capo.vivo) p.capo = null; muoviPed(p, dt); }
   }
   function vista() { camera.updateMatrixWorld(); frus.setFromProjectionMatrix(mPV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
   return {
     crea(dati) {
       dati.auto.forEach(o => strade.push(percorso(o))); dati.pedoni.forEach(o => sentieri.push(percorso(o)));
-      for (const [n, c] of [['berlina2v', 0xb9bcc0], ['citta', 0xc4c3bd], ['berlina2v', 0x1d2f4c], ['citta', 0x8f1712], ['furgoncino', 0xc8c9c8], ['berlina2v', 0x2a2c2f]]) AUTO.push(creaAuto(n, c));
+      for (const [n, c] of [['berlina2v', 0xb9bcc0], ['citta', 0xc4c3bd], ['berlina2v', 0x1d2f4c], ['citta', 0x8f1712], ['furgoncino', 0xc8c9c8], ['berlina2v', 0x2a2c2f], ['citta', 0x4f6b7d], ['berlina2v', 0x9b958a]]) AUTO.push(creaAuto(n, c));
       FOGGE.forEach(o => PED.push(creaPedone(o))); pronta = true; vista();
+      (dati.panche || []).forEach(b => PANCHE.push({p: b.p, pos: new THREE.Vector3(b.p[0], b.p[2], -b.p[1]), vie: b.vie.map((p, i) => percorso({nome: 'panca' + i, p}))})); (dati.negozi || []).forEach(o => NEGOZI.push(creaNegozio(o))); (dati.soste || []).forEach(o => soste.push({...o, occ: null}));
+      for (let k = 0; k < 20 && GRUPPI.length < 2; k++) nuovoGruppo(true);      // all'apertura due gruppetti sono gia' in piazza e un cliente e' in negozio
+      nuovoCliente(true);
       for (let k = 0; k < 40 && AUTO.filter(a => a.vivo).length < 1; k++) parteAuto(tra(.15, .5));
       for (let k = 0; k < 40 && PED.filter(a => a.vivo).length < Math.min(4, max().ped); k++) parteePed(tra(.2, .8));
     },
@@ -64168,10 +64313,11 @@ const vita = (() => {
     get attiva() { return attiva; },
     // il visitatore non attraversa persone e auto; puo' sempre allontanarsene
     blocca(pos, d) { if (!attiva) return false; const nx = pos.x + d.x*.3, nz = pos.z + d.z*.3, tocca = (x, z, r) => Math.hypot(nx - x, nz - z) < r && Math.hypot(pos.x - x, pos.z - z) > Math.hypot(nx - x, nz - z);
-      for (const p of PED) if (p.vivo && tocca(p.pos.x, p.pos.z, .5)) return true;
+      for (const p of PED) if (p.vivo && p.gr.visible && tocca(p.pos.x, p.pos.z, .5)) return true;
       for (const a of AUTO) if (a.vivo) for (const t of [-.33, 0, .33]) if (tocca(a.pos.x + a.dir.x*a.L*t, a.pos.z + a.dir.z*a.L*t, 1.15)) return true;
       return false; },
-    AUTO, PED, strade, sentieri, parteAuto, parteePed, passati, muoviAuto, muoviPed,
+    AUTO, PED, strade, sentieri, PANCHE, NEGOZI, soste, GRUPPI, CLIENTI, nuovoGruppo, nuovoCliente,
+    conti: () => ({gruppi: GRUPPI.map(g => [g.stato, g.L.length, g.b.p.slice(0, 2)]), clienti: CLIENTI.map(c => [c.stato, c.n.nome, c.p.sacchi.length]), soste: AUTO.filter(a => a.vivo && a.sp).map(a => [a.per.nome, a.sp.s, +a.s.toFixed(1), a.tPark ? 'ferma' : a.sp.fatto ? 'riparte' : 'arriva']), soste_fatte, entrati, usciti}), parteAuto, parteePed, passati, muoviAuto, muoviPed,
     stato: () => ({pronta, attiva, auto: AUTO.filter(a => a.vivo).map(a => ({via: a.per.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), pedoni: PED.filter(a => a.vivo).map(a => ({via: a.per.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), passati: {...passati}})
   };
 })();
