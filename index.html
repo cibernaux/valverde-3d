@@ -17,6 +17,7 @@ canvas{display:block;touch-action:none;position:fixed;inset:0;width:100vw!import
 .testa{display:flex;align-items:center;gap:8px}
 h1{font:700 20px/1.1 "Libre Caslon Text",Georgia,serif;margin:0;flex:1}
 #hud.chiuso #corpo{display:none}
+#hud.chiuso.carica #corpo{display:block}#hud.chiuso.carica #corpo>*:not(#stato):not(#barra){display:none}
 #stato{font-size:13px;margin:4px 0 6px;opacity:.85}
 .btns{display:flex;flex-wrap:wrap;gap:6px}
 button{font:600 14px system-ui,sans-serif;min-height:38px;padding:0 11px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
@@ -52,8 +53,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 </style>
 </head>
 <body>
-<div id="hud">
-  <div class="testa"><h1>Valverde 3D</h1><button id="riduci" class="mini" aria-expanded="true" aria-label="Riduci il pannello">–</button></div>
+<div id="hud" class="chiuso carica">
+  <div class="testa"><h1>Valverde 3D</h1><button id="riduci" class="mini" aria-expanded="false" aria-label="Apri il pannello">+</button></div>
   <div id="corpo">
   <p id="stato">Piazza del Santuario · caricamento del modello…</p>
   <div id="barra"><i></i></div>
@@ -66,7 +67,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
     <button id="vaiAerea">Vista aerea</button>
   </div>
   <div class="sez">
-    <div class="riga"><label for="ora">Ora</label><input id="ora" type="range" min="6" max="21" step="0.05" value="10.5"><output id="oraTxt" for="ora">10:30</output></div>
+    <div class="riga"><label for="ora">Ora</label><input id="ora" type="range" min="6" max="21" step="0.05" value="12"><output id="oraTxt" for="ora">12:00</output></div>
     <p id="soleTxt">–</p>
     <div class="btns pic">
       <button data-ora="mattino">Mattino</button>
@@ -62769,7 +62770,7 @@ function copertura(si) {
   COPERTURA.value = si ? 1 : 0; ritagliati.forEach(m => { m.alphaToCoverage = si; }); }
 
 let bloom = null;   // alone notturno delle luci (passo HDR, solo qualità alta)
-let qualita = TOUCH ? 'bassa' : 'alta', composer = null, gtao = null, levigata = null, campioniAlta = 4, autoFatto = false, ridotta = false;   // ridotta: gradino automatico sotto 'bassa'
+let qualita = 'alta', composer = null, gtao = null, levigata = null, campioniAlta = 4, autoFatto = false, ridotta = false;   // ridotta: gradino automatico sotto 'bassa'
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0xc8d6e2, 80, 2200);
@@ -63468,7 +63469,7 @@ try {
   creaIlluminazioneUrbana(ex.lampioni || []);
   stato.textContent = `Piazza del Santuario · ${ex.n_edifici ?? '–'} edifici, terreno 700\u00a0×\u00a0700\u00a0m`;
   onResize();
-  $('entra').disabled = false;
+  $('entra').disabled = false; $('hud').classList.remove('carica');
   pronto = true;
   fetch('piante.json').then(r => r.ok ? r.json() : null).then(j => j && creaPiante(j.piante)).catch(e => console.warn('piante non caricate', e));
   fetch('alberi.json').then(r => r.ok ? r.json() : null).then(j => { if (j && j.alberi && j.alberi.length) creaAlberi(j.alberi); }).catch(() => {});
@@ -63794,7 +63795,7 @@ cursore.addEventListener('input', () => impostaOra(+cursore.value));
 for (const b of document.querySelectorAll('[data-ora]')) b.onclick = () => impostaOra(PRESET[b.dataset.ora]);
 $('riduci').onclick = () => { const c = $('hud').classList.toggle('chiuso'); $('riduci').textContent = c ? '+' : '–'; $('riduci').setAttribute('aria-expanded', String(!c)); $('riduci').setAttribute('aria-label', c ? 'Apri il pannello' : 'Riduci il pannello'); };
 // default: oggi alle 10:30 ora di Roma
-impostaOra(10.5);
+impostaOra(PRESET.mezzogiorno);      // avvio a mezzogiorno, qualita' alta e finestrella chiusa (Cris, 27/12/2026)
 
 // ---------- comandi
 const controls = new PointerLockControls(camera, document.body);
@@ -63805,6 +63806,7 @@ addEventListener('keyup', e => { tasti[e.code] = false; });
 addEventListener('blur', () => { for (const k in tasti) tasti[k] = false; });
 controls.addEventListener('unlock', () => { for (const k in tasti) tasti[k] = false; });
 $('entra').onclick = () => { try { controls.lock(); } catch (_) {} };
+if (!TOUCH) renderer.domElement.addEventListener('click', () => { if (pronto && !controls.isLocked) $('entra').onclick(); });      // finestrella chiusa: col mouse si entra cliccando sulla scena
 controls.addEventListener('lock', () => { $('hud').style.opacity = .25; $('mirino').style.display = 'block'; });
 controls.addEventListener('unlock', () => { $('hud').style.opacity = 1; $('mirino').style.display = 'none'; });
 function cambiaModo() { volo = !volo; $('modo').textContent = 'Modo: ' + (volo ? 'volo' : 'a piedi'); vy = 0; }
@@ -64257,7 +64259,7 @@ function ciclo() {
     if (autoT > 5) {
       const media = autoS/autoN; autoT = 0; autoN = 0; autoS = 0; autoFatto = true;
       if (media > 1/33 && qualita === 'alta' && campioniAlta) { campioniAlta = 0; levigata.imposta(0); autoFatto = false; }      // primo gradino: via i campioni, resta SMAA
-      else if (media > 1/33 && qualita === 'alta') { impostaQualita('bassa'); autoFatto = false; stato.textContent += ' · qualità ridotta per fluidità'; }
+      else if (media > (TOUCH ? 1/20 : 1/33) && qualita === 'alta') { /* sul telefono la qualita' alta e' voluta: si scende solo se va davvero a scatti */ impostaQualita('bassa'); autoFatto = false; stato.textContent += ' · qualità ridotta per fluidità'; }
       else if (media > 1/24 && qualita === 'bassa' && !ridotta) { ridotta = true; impostaQualita('bassa'); }
     }
   }
