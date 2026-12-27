@@ -62646,11 +62646,10 @@ return { SMAAPass };
 })();
 
 
-// Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
-const REVISIONE = 36;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 37;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
-const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
-const MODELLO_PESO = 199400000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
+const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
+const MODELLO_PESO = 196100000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
 const LAT = 37.579, LON = 15.125;         // Valverde (CT)
 
 const THREE = __m_lib_three_module_js;
@@ -63516,18 +63515,29 @@ function animaMesh(o, codice) {
 
 // La stessa immagine puo' stare in piu' parti del modello: si tiene una sola copia nella memoria video.
 function unisciTexture(parti) {
-  const viste = new Map(), doppie = new Set();      // le doppie si chiudono alla fine: piu' texture possono usare la stessa
-  for (const p of parti) p.scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) for (const k in m) { const t = m[k];
-    if (!t || !t.isTexture || !t.name || !t.image) continue;
-    const c = t.name + '|' + t.image.width + 'x' + t.image.height, s = viste.get(c); if (!s) viste.set(c, t.source); else if (t.source !== s) { doppie.add(t.image); t.source = s; } } });
-  for (const i of doppie) if (i.close) i.close();
+  const viste = new Map(), doppie = new Set(), tutte = [];      // le doppie si chiudono alla fine: piu' texture possono usare la stessa
+  for (const p of parti) p.scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) for (const k in m) { const t = m[k]; if (t && t.isTexture && t.name && t.image) tutte.push(t); } });
+  // nelle parti successive le immagini ripetute sono segnaposto da 4 x 4 pixel: vale sempre la copia piu' grande con lo stesso nome
+  for (const t of tutte) { const s = viste.get(t.name); if (!s || t.image.width > s.image.width) viste.set(t.name, {source: t.source, image: t.image, mipmaps: t.mipmaps, format: t.format, type: t.type}); }
+  for (const t of tutte) { const s = viste.get(t.name); if (t.source === s.source) continue; if (t.image.close) doppie.add(t.image);
+    t.source = s.source; t.mipmaps = s.mipmaps; t.format = s.format; t.type = s.type; }
+  for (const i of doppie) i.close();
+}
+// Il modello usa geometria Meshopt e texture KTX2, che restano compresse anche nella memoria video (tools/comprimi_modello.py). I lettori si scaricano insieme al modello.
+async function preparaLettore() {
+  const [{creaKTX2Loader}, {MeshoptDecoder}] = await Promise.all([import('./lib/formato/KTX2Loader.js'), import('./lib/formato/meshopt_decoder.module.js')]);
+  const K = creaKTX2Loader(THREE), k = new K().setTranscoderPath('lib/formato/basis/').setWorkerLimit(Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1))).detectSupport(renderer);
+  return {gl: () => new GLTFLoader().setKTX2Loader(k).setMeshoptDecoder(MeshoptDecoder), chiudi: () => k.dispose()};
 }
 let pronto = false;
 try {
-  const [file, ter, inserti] = await Promise.all([scarica(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? [...MODELLO_URL].reverse() : MODELLO_URL, MODELLO_PESO), apri('terreno.json').then(r => r.json()), apri('pavimento-inserti.json').then(r => r.json())]);
+  const lettore = preparaLettore(); lettore.catch(() => {});      // l'errore si legge sotto, quando serve
+  const [file, ter, inserti] = await Promise.all([scarica(MODELLO_URL, MODELLO_PESO), apri('terreno.json').then(r => r.json()), apri('pavimento-inserti.json').then(r => r.json())]);
   validaTerreno(ter);
   H = {n: ter.n, passo: ter.passo_m, lato: ter.lato_m, q: Float32Array.from(ter.quote)};
-  const parti = await Promise.all(file.map(b => new GLTFLoader().parseAsync(b, '')));
+  const {gl, chiudi} = await lettore;
+  const parti = await Promise.all(file.map(b => gl().parseAsync(b, '')));
+  chiudi();
   const gltf = parti[0];   // gli extras sono uguali in tutte le parti
   unisciTexture(parti);
   for (const p of parti) { sistemaMateriali(p.scene); scene.add(p.scene); }
