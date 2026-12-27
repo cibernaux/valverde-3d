@@ -62646,7 +62646,7 @@ return { SMAAPass };
 
 
 // Modello: prima l'asset dell'artifact pubblicato, poi il file locale (sul server di sviluppo locale l'ordine si inverte).
-const REVISIONE = 33;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 34;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb'], 'valverde_piazza.glb'];   // parti < 50 MiB (limite GitHub 100 MiB per file), texture WebP; in fallback il file unico
 const MODELLO_PESO = 102150000;           // byte, solo per la barra se manca Content-Length
@@ -62699,13 +62699,13 @@ function aggiungiDettaglio(m) {
   const prec = m.onBeforeCompile;
   m.onBeforeCompile = (sh, r) => {
     if (prec) prec(sh, r);
-    sh.uniforms.uDet = DET; sh.uniforms.uLis = {value: /_facciate$/.test(m.name) ? 1 : LISCI.test(m.name) ? 2 : 0}; sh.uniforms.uFacc = {value: /^Facciata_AI|^Santuario|^Portale/.test(m.name) ? 1 : 0}; sh.uniforms.uAsf = {value: /^Strade_asfalto/.test(m.name) ? 1 : 0}; sh.uniforms.uSuolo = {value: /^Strade_|marciap|cordol/i.test(m.name) ? 1 : 0};
+    sh.uniforms.uDet = DET; sh.uniforms.uLis = {value: /_facciate$/.test(m.name) ? 1 : LISCI.test(m.name) ? 2 : 0}; sh.uniforms.uFacc = {value: /^Facciata_AI|^Santuario|^Portale/.test(m.name) ? 1 : 0}; sh.uniforms.uAsf = {value: /^Strade_asfalto/.test(m.name) ? 1 : 0}; sh.uniforms.uGran = {value: m.name === 'Piazza_Santuario_campo' ? 1 : m.name === 'Granito_inserti' ? 2 : m.name === 'Pavimento_portico' ? 3 : 0}; sh.uniforms.uSuolo = {value: /^Strade_|marciap|cordol/i.test(m.name) ? 1 : 0};
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vWP; uniform float uDet; uniform float uFacc; uniform float uAsf; uniform float uSuolo; uniform float uLis;
+varying vec3 vWP; uniform float uDet; uniform float uFacc; uniform float uAsf; uniform float uSuolo; uniform float uLis; uniform float uGran;
 float hs(vec3 p){ p = fract(p*0.3183099 + vec3(0.71,0.113,0.419)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
   return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x), mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x), f.y),
@@ -62721,7 +62721,21 @@ float vLis = uLis > 1.5 ? 1.0 : 0.0;
 #ifdef USE_MAP
 if (uLis > 0.5 && uLis < 1.5) vLis = step(1.5, vMapUv.x);
 #endif
-diffuseColor.rgb *= mix(1.0, 0.80 + 0.40*nL + 0.10*(nM-0.5), uDet*(1.0 - 0.75*vLis));
+// granito del pavimento (Cris 27/12/2026): opaco, a cristalli fini, senza il rilievo della lava. Nel campo la maschera e' la mappa di rugosita' (lava 0,92, granito 0,38)
+float gran = uGran > 1.5 && uGran < 2.5 ? 1.0 : 0.0;
+#ifdef USE_ROUGHNESSMAP
+if (uGran > 0.5 && uGran < 1.5) gran = 1.0 - smoothstep(0.55, 0.75, texture2D(roughnessMap, vRoughnessMapUv).g);
+#endif
+if (uGran > 2.5) gran = smoothstep(0.26, 0.36, hLum);      // portico: solo i listelli e le losanghe chiare
+diffuseColor.rgb *= mix(1.0, 0.80 + 0.40*nL + 0.10*(nM-0.5), uDet*(1.0 - 0.75*vLis)*(1.0 - 0.5*gran));
+if (uDet > 0.5 && uGran > 0.5 && uGran < 2.5 && gran > 0.01) {
+  vec2 pg = vWP.xz*mat2(0.86, 0.51, -0.51, 0.86); vec2 fw = fwidth(pg); float px = max(fw.x, fw.y);      // metri per pixel: ogni grana svanisce prima di sfarfallare
+  float a = 1.0 - smoothstep(0.35, 0.9, px*90.0), b = 1.0 - smoothstep(0.35, 0.9, px*170.0), k = 1.0;
+  if (a > 0.0) k += a*0.30*(vs(pg*90.0, 1.0) - 0.5);
+  float c = 1.0 - smoothstep(0.35, 0.9, px*34.0); if (c > 0.0) k += c*0.17*(vs(pg*34.0, 4.0) - 0.5);
+  if (b > 0.0) { float q = vs(pg*170.0, 2.0), w = vs(pg*200.0 + 9.0, 3.0); k += b*(0.16*smoothstep(0.60, 0.72, q) - 0.34*smoothstep(0.70, 0.80, w) + 0.012); }
+  diffuseColor.rgb *= mix(1.0, k, gran);
+}
 if (uAsf > 0.5) {      // asfalto vecchio (foto del Corso): grigio chiaro consumato, rappezzi piu' scuri, crepe sottili, macchie
   vec3 g = vec3(dot(diffuseColor.rgb, vec3(0.33)));
   g = mix(diffuseColor.rgb, g, 0.75) * vec3(1.10, 1.0, 0.86) * 1.75;
@@ -62746,10 +62760,12 @@ if (uSuolo > 0.5) {      // fra le case l'ombra riceve anche la luce rimbalzata 
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = clamp(roughnessFactor + uDet*(nM - 0.5)*0.22*(1.0 - vLis), 0.05, 1.0);
+roughnessFactor = mix(roughnessFactor, 0.93, gran);
 if (uLis > 0.5 && uLis < 1.5 && vLis > 0.5) roughnessFactor = mix(0.30, 0.58, smoothstep(0.015, 0.09, hLum));      // vetri scuri piu' lucidi della vernice`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-if (uDet > 0.5 && dFade > 0.01 && vLis < 0.5) {
-  float h = (0.6*vn(vWP*22.0) + 0.4*vn(vWP*61.0))*0.0035*dFade;
+normal = normalize(mix(normal, nonPerturbedNormal, gran));
+if (uDet > 0.5 && dFade > 0.01 && vLis < 0.5 && gran < 0.99) {
+  float h = (0.6*vn(vWP*22.0) + 0.4*vn(vWP*61.0))*0.0035*dFade*(1.0 - gran);
   h += uFacc*hLum*0.0016*dFade;      // facciate generate: il rilievo segue le linee dell'immagine (cornici, giunti, riquadri)
   vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
   vec2 dh = vec2(dFdx(h), dFdy(h));
@@ -63185,8 +63201,9 @@ function creaInsertiQuadrati(dati) {
   geo.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colori,3));
   geo.computeBoundingSphere();
-  const mat = new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.4,metalness:0,envMapIntensity:0.6,
+  const mat = new THREE.MeshStandardMaterial({name:'Granito_inserti',vertexColors:true,roughness:0.93,metalness:0,envMapIntensity:0.6,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  aggiungiDettaglio(mat);
   const mesh = new THREE.Mesh(geo,mat);
   mesh.name = 'Pavimento_inserti_quadrati'; mesh.receiveShadow = true;
   mesh.userData = {count:dati.inlays.length,side_m:dati.side_m};
@@ -64537,7 +64554,7 @@ const vita = (() => {
   }
   // --- Ape dei gelati: ferma in piazza dal lato del Corso. x locale = verso il gelataio, z = verso il muso
   let GELATI = null;
-  const GUSTI = [0x7a4a2e, 0xcfa06c, 0xa4ba68, 0xf6eec4, 0xe2606a, 0xf0e2cc], POZ = [.02, .38].flatMap(x => [-.24, -.60, -.96].map(z => [x, z])), YB = 1.178;
+  const GUSTI = [0x7a4a2e, 0xcfa06c, 0xa4ba68, 0xf6eec4, 0xe2606a, 0xf0e2cc, 0x966848, 0xecd6b0, 0x70324e], POZ = [0, .40, -.40].flatMap(x => [-.25, -.72, -1.19].map(z => [x, z])), YB = 1.178;
   function creaGelati(o) {
     const G = new THREE.Group(), f = o.f, vd = new THREE.Vector3(f[0], 0, -f[1]), u = new THREE.Vector3(-f[1], 0, -f[0]), P = k => new THREE.Vector3(o[k][0], o[k][2], -o[k][1]);
     G.position.copy(P('ape')); G.rotation.y = Math.atan2(vd.x, vd.z); G.name = 'Ape_gelati'; g_.add(G); const M = (c, x) => new THREE.MeshStandardMaterial({color: c, roughness: .45, envMapIntensity: .7, ...x}), omb = m => { m.castShadow = m.receiveShadow = true; return m; }, coperchi = [];
@@ -64555,24 +64572,25 @@ const vita = (() => {
     v_.pos.copy(P('serve')); v_.gr.position.copy(v_.pos); v_.gr.rotation.y = Math.atan2(-u.x, -u.z); v_.gr.visible = true; for (let i = 0; i < 60; i++) posaFerma(v_, .1, 0, false, 0);
     v_.gr.updateMatrixWorld(true); const fi = new THREE.Group(), mF = M(0xdfe2e5, {metalness: .9, roughness: .2}), ca = new THREE.Mesh(new THREE.CylinderGeometry(.011, .011, .018, 14).rotateZ(Math.PI/2), mF), be = new THREE.Mesh(new THREE.BoxGeometry(.014, .008, .034), mF); ca.position.set(0, -.006, .036); be.position.z = .014; fi.add(ca, be); fi.position.copy(v_.os[2].worldToLocal(v_.gr.localToWorld(new THREE.Vector3(0, 1.545*v_.h/1.755, .098)))); fi.visible = false; v_.os[2].add(fi);
     GELATI = {ruolo: 'gelati', o, G, coperchi, spatola, creaCono, fischietto: fi, v: v_, stato: 'riposo', t: 0, tCli: tra(8, 16), tFis: tra(5, 9), coda: [], vie: o.vie.map((p, i) => percorso({nome: 'gelati' + i, p})), P: {serve: P('serve'), cliente: P('cliente'), coda: P('coda')}, yS: Math.atan2(-u.x, -u.z), yC: Math.atan2(u.x, u.z), mani: [new THREE.Vector3(), new THREE.Vector3()], w: [new THREE.Vector3(), new THREE.Vector3()], venduti: 0, richiami: 0};
-    spatola.position.set(.62, 1.27, -.78); spatola.rotation.set(-1.45, 0, 0); G.add(spatola);
+    spatola.position.set(.62, 1.27, -.98); spatola.rotation.set(-1.45, 0, 0); G.add(spatola);
   }
   // la preparazione e' una lista di gesti: m = dove va il polso destro (x, y, z dell'Ape), d = durata, inc = inclinazione della spatola, cop = coperchio in mano, fine = cosa succede alla fine
   function gestiGelato(l) {
+    // il gelataio usa le due file che raggiunge (0-5); la terza, verso i clienti, resta coperta
     const A = Math.floor(rnd()*3), due = rnd() < .65, B = (A + 1 + Math.floor(rnd()*2)) % 3, scelti = due ? [3 + A, B] : [rnd() < .6 ? 3 + A : A], L = [], X = .15, accanto = k => { const j = k % 3; return k - j + (j === 1 ? 0 : 1); };
     const togli = (k, chiudi) => { const [x, z] = POZ[k], [x2, z2] = POZ[accanto(k)], a = [x + X, YB + .15, z], b = [x2 + X, YB + .24, z2], [da, ad] = chiudi ? [b, a] : [a, b]; L.push({m: da, d: .5}, {m: [(a[0] + b[0])/2, YB + .32, (z + z2)/2], d: .35, cop: k}, {m: ad, d: .4, cop: k, fine: () => { const c = l.coperchi[k]; if (c) { if (chiudi) { c.position.set(x, YB, z); c.rotation.set(0, 0, 0); } else { c.position.set(x2, YB + .088, z2); c.rotation.set(.10, 0, .06); } } }}); };
-    l.cono = l.creaCono(scelti); L.push({m: [.80, 1.36, -.70], d: .9, prendi: true});
-    scelti.forEach(k => togli(k, false)); L.push({m: [.74, 1.42, -.78], d: .5, fine: () => { l.v.os[13].add(l.spatola); l.spatola.position.set(0, -.075, .02); l.inMano = true; }});
+    l.cono = l.creaCono(scelti); L.push({m: [.80, 1.36, -.90], d: .9, prendi: true});
+    scelti.forEach(k => togli(k, false)); L.push({m: [.74, 1.42, -.98], d: .5, fine: () => { l.v.os[13].add(l.spatola); l.spatola.position.set(0, -.075, .02); l.inMano = true; }});
     scelti.forEach((k, i) => { const [x, z] = POZ[k], n = 2; for (let j = 0; j < n; j++) L.push({m: [x + .20, YB + .19, z], d: .4, inc: .5}, {m: [x + .17, YB + .115, z + (j ? .03 : -.03)], d: .45, inc: .75, fine: () => { l.spatola.pal.material.color.set(GUSTI[k]); l.spatola.pal.visible = true; }}, {m: [x + .22, YB + .24, z], d: .35, inc: .1},
-      {m: [.70, 1.46, -.46], d: .5, inc: .1}, {m: [.69, 1.45, -.41], d: .4, inc: .35, fine: () => { l.spatola.pal.visible = false; const b = l.cono.palle[i]; b.visible = true; b.scale.set(.033, .028, .033).multiplyScalar(j ? 1 : .72); }}); });
-    L.push({m: [.74, 1.42, -.78], d: .5, inc: -.4, fine: () => { l.G.add(l.spatola); l.spatola.position.set(.62, 1.27, -.78); l.spatola.rotation.set(-1.45, 0, 0); l.inMano = false; }}); scelti.forEach(k => togli(k, true)); return L;
+      {m: [.70, 1.46, -.63], d: .5, inc: .1}, {m: [.69, 1.45, -.58], d: .4, inc: .35, fine: () => { l.spatola.pal.visible = false; const b = l.cono.palle[i]; b.visible = true; b.scale.set(.033, .028, .033).multiplyScalar(j ? 1 : .72); }}); });
+    L.push({m: [.74, 1.42, -.98], d: .5, inc: -.4, fine: () => { l.G.add(l.spatola); l.spatola.position.set(.62, 1.27, -.98); l.spatola.rotation.set(-1.45, 0, 0); l.inMano = false; }}); scelti.forEach(k => togli(k, true)); return L;
   }
   function muoviGelati(dt) {
     const l = GELATI; if (!l) return; const p = l.v, apre = ora >= 10 && ora < 22; p.eta += dt;
     if (l.stato === 'riposo' && !l.coda.length) l.G.visible = p.gr.visible = p.vivo = apre;
     if (apre && p.vivo && l.coperchi.length && (l.tCli -= dt) <= 0) l.tCli = nuovoGelati() ? tra(25, 65) : 3;
     const suApe = (a, w) => l.G.localToWorld(w.set(a[0], a[1], a[2]));
-    muoviCoda(l, dt, l.stato === 'saluta', l.stato === 'porge' && (w => suApe([-.60, 1.40, -.50], w)));
+    muoviCoda(l, dt, l.stato === 'saluta', l.stato === 'porge' && (w => suApe([-.60, 1.40, -.70], w)));
     for (const q of PED) if (q.vivo && q.cono && q.sacchi.length) {      // passeggia col cono in mano, ogni tanto lo assaggia; il gelato cala e finisce
       const g = q.cono, s = q.h/1.755; g.t += dt; const m = Math.max(0, Math.sin(g.t*.9 + q.seme)) ** 3; if (g.t > 75) { togliSacchi(q); q.cono = null; continue; } g.palle.forEach((b, i) => { b.scale.setScalar(.032*(1 - .85*sat(g.t/70 - (i ? 0 : .15)))); });
       if (q.pos.distanceToSquared(camera.position) < 70*70) { q.gr.updateMatrixWorld(true); q.gr.localToWorld(V_.f.set(-.15 + .08*m, (1.20 + .13*m)*s, .27)); porta(q, 0, V_.f, 1.1); g.rotation.x = 1.1; } } else if (q.cono) q.cono = null;
@@ -64584,10 +64602,10 @@ const vita = (() => {
     if (l.stato === 'richiamo') { const s = p.h/1.755; p.gr.localToWorld(A.set(-.002, 1.420*s, .172)); l.mani[0].lerp(A, 1 - Math.exp(-dt*6)); porta(p, 0, l.mani[0], 2.75); if (l.t > .8 && !l.suonato) { l.suonato = true; l.richiami++; richiamo(p.pos); } if (l.t > 3.3) { l.tFis = tra(40, 85); passaA('riposo'); } return; }
     if (l.stato === 'saluta') { if (l.t <= 0) { if (c && l.coperchi.length) { l.gesti = gestiGelato(l); l.g = l.tg = 0; polso(p, 0, l.mani[0]); polso(p, 1, l.mani[1]); passaA('prepara'); } else if (!viene) { l.tFis = tra(25, 60); passaA('riposo'); } else l.t = .4; } return; }
     let chino = .10, inc = .1; const segui = (s, w, f) => l.mani[s].lerp(w, 1 - Math.exp(-dt*f));
-    if (l.stato === 'prepara') { const e = l.gesti[l.g]; inc = e.inc ?? .1; suApe(e.m, A); segui(0, A, 8); chino = Math.max(.06, Math.min(.44, .44 - (e.m[0] - .17)*.8)); l.tg += dt;
-      if (e.prendi && l.g === 0) { suApe([.70, 1.52, -.22], S); if (l.tg > .55 && !l.cono.parent) { p.os[14].add(l.cono); l.cono.position.set(0, -.085, .02); } } else suApe([.73, 1.33, -.32], S);      // la sinistra prende il cono dalla pila e lo tiene
+    if (l.stato === 'prepara') { const e = l.gesti[l.g]; inc = e.inc ?? .1; suApe(e.m, A); segui(0, A, 8); chino = Math.max(.06, Math.min(.50, .46 - (e.m[0] - .17)*.8)); l.tg += dt;
+      if (e.prendi && l.g === 0) { suApe([.70, 1.52, -.36], S); if (l.tg > .55 && !l.cono.parent) { p.os[14].add(l.cono); l.cono.position.set(0, -.085, .02); } } else suApe([.73, 1.33, -.49], S);      // la sinistra prende il cono dalla pila e lo tiene
       segui(1, S, 6); if (l.tg >= e.d) { e.fine && e.fine(); l.tg = 0; if (++l.g >= l.gesti.length) { l.mOff = l.mani[1].clone(); passaA('porge'); } } }
-    else { suApe([.30, 1.46, -.50], A); segui(1, A, 5); suApe([.80, 1.24, -.72], S); segui(0, S, 4); chino = .34;
+    else { suApe([.30, 1.46, -.70], A); segui(1, A, 5); suApe([.80, 1.24, -.90], S); segui(0, S, 4); chino = .34;
       if (l.t > 1.7) { if (c) { const q = c.p, g = l.cono; g.removeFromParent(); g.position.set(0, -.085, .02); q.os[13].add(g); q.sacchi.push({m: g, lato: 0}); g.t = 0; q.cono = g; l.venduti++; c.stato = 'si avvia'; c.per = l.vie[Math.floor(rnd()*l.vie.length)]; q.v = 0; } else l.cono.removeFromParent(); l.cono = null; passaA('saluta', .9); return; } }
     p.chino = lerp(p.chino || 0, chino, Math.min(1, dt*5)); p.os[1].rotation.x += p.chino; p.chinato = p.chino; porta(p, 0, l.mani[0], .9); porta(p, 1, l.mani[1], 1.1);
     const e = l.stato === 'prepara' && l.gesti[l.g]; if (e && e.cop != null) { l.G.worldToLocal(polso(p, 0, V_.f)); l.coperchi[e.cop].position.set(V_.f.x - .15, V_.f.y - .15, V_.f.z); l.coperchi[e.cop].rotation.set(0, 0, 0); }
