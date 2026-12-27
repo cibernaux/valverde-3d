@@ -62810,6 +62810,111 @@ const envScene = new THREE.Scene(); envScene.add(skyEnv);
 const pmrem = new THREE.PMREMGenerator(renderer);
 let envRT = null;
 
+// ---------- nuvole di passaggio (richiesta di Cris, 27/12/2026): strato di cumuli con spessore a 1,4-2,3 km e velature alte a 8 km.
+// Rumore ripetibile calcolato qui (nessuna immagine esterna); la quota e' reale, la copertura e il vento sono una scelta visiva, non meteo vero.
+const NUV = {n: 256, vento: [0.020, 0.007], tile: 23, copertura: 0.44};      // vento in km/s (accelerato circa 2,5 volte), tile in km
+const nuvDati = (() => {
+  const n = NUV.n, seme = k => { let a = k*7919 + 13; return () => (a = (a*16807) % 2147483647)/2147483647; };
+  const gradi = (c, k) => { const r = seme(k), g = new Float32Array(c*c*2); for (let i = 0; i < c*c; i++) { const a = r()*6.28318; g[2*i] = Math.cos(a); g[2*i + 1] = Math.sin(a); } return g; };
+  const perlin = (out, c, amp, k) => {      // gradiente su reticolo c x c, ripetibile
+    const g = gradi(c, k), f = t => t*t*t*(t*(t*6 - 15) + 10);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x*c/n, v = y*c/n, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, i1 = (i + 1) % c, j1 = (j + 1) % c;
+      const d = (p, q, e, h) => g[2*(q*c + p)]*e + g[2*(q*c + p) + 1]*h, s = f(a), t = f(b);
+      const l = d(i, j, a, b)*(1 - s) + d(i1, j, a - 1, b)*s, m = d(i, j1, a, b - 1)*(1 - s) + d(i1, j1, a - 1, b - 1)*s;
+      out[y*n + x] += amp*(l*(1 - t) + m*t);
+    }
+  };
+  const celle = (out, c, amp, k) => {      // celle tonde: danno il profilo a cavolfiore
+    const r = seme(k), p = new Float32Array(c*c*2).map(() => r());
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x*c/n, v = y*c/n, i = Math.floor(u), j = Math.floor(v); let m = 9;
+      for (let dj = -1; dj < 2; dj++) for (let di = -1; di < 2; di++) {
+        const q = ((j + dj + c) % c)*c + (i + di + c) % c, e = i + di + p[2*q] - u, h = j + dj + p[2*q + 1] - v; m = Math.min(m, e*e + h*h);
+      }
+      out[y*n + x] += amp*(1 - Math.min(1, Math.sqrt(m)));
+    }
+  };
+  const uniforme = a => {      // valori ridistribuiti in modo uniforme: la copertura chiesta e' la frazione di cielo coperta
+    const o = Uint32Array.from(a, (_, i) => i).sort((p, q) => a[p] - a[q]), b = new Uint8Array(n*n); o.forEach((i, r) => { b[i] = r*256/(n*n); }); return b;
+  };
+  const A = new Float32Array(n*n), B = new Float32Array(n*n), C = new Float32Array(n*n);
+  perlin(A, 5, 1, 1); perlin(A, 11, .55, 2); perlin(A, 23, .28, 3); celle(A, 13, .5, 4); celle(A, 29, .28, 5);
+  celle(B, 7, 1, 6); celle(B, 15, .55, 7); celle(B, 31, .3, 8); perlin(B, 40, .25, 9);
+  perlin(C, 3, 1, 10); perlin(C, 8, .5, 11); perlin(C, 21, .3, 12); perlin(C, 47, .18, 13);
+  const a = uniforme(A), b = uniforme(B), c = uniforme(C), px = new Uint8Array(n*n*4);
+  for (let i = 0; i < n*n; i++) px.set([a[i], b[i], c[i], 255], i*4);
+  return px;
+})();
+const nuvTex = new THREE.DataTexture(nuvDati, NUV.n, NUV.n, THREE.RGBAFormat);
+nuvTex.wrapS = nuvTex.wrapT = THREE.RepeatWrapping; nuvTex.magFilter = THREE.LinearFilter; nuvTex.minFilter = THREE.LinearMipmapLinearFilter;
+nuvTex.generateMipmaps = true; nuvTex.needsUpdate = true;
+Object.assign(skyU, {uNuv: {value: nuvTex}, uNuvT: {value: 0}, uNuvCop: {value: NUV.copertura}, uNuvPassi: {value: 12},
+  uNuvSole: {value: new THREE.Color()}, uNuvAmb: {value: new THREE.Color()}});
+sky.material.fragmentShader = sky.material.fragmentShader
+  .replace('void main() {', /* glsl */`
+    uniform sampler2D uNuv; uniform float uNuvT, uNuvCop; uniform int uNuvPassi; uniform vec3 uNuvSole, uNuvAmb;
+    const vec2 NUV_V = vec2( ${NUV.vento.map(v => v.toFixed(4)).join(', ')} );
+    float nuvGuscio( float y, float h ) { float b = 6371.0 * y; return sqrt( b * b + 12742.0 * h + h * h ) - b; }      // distanza (km) dal guscio a quota h
+    float nuvDens( vec2 p, float h, float lod ) {
+      float base = textureLod( uNuv, ( p - NUV_V * uNuvT ) / ${NUV.tile.toFixed(1)}, max( 0.0, lod ) ).r - 1.0 + uNuvCop;
+      if ( base <= 0.0 ) return 0.0;
+      if ( uNuvPassi < 12 ) lod += 1.2;      // meno passi: dettaglio piu' morbido, altrimenti le fette si vedono come righe
+      float cima = min( 1.0, 0.16 + base * 2.6 );      // al centro della nuvola la cima e' piu' alta, la base resta piatta
+      float d = ( cima - h ) * smoothstep( 0.0, 0.09, h ) * min( 1.0, base * 9.0 );
+      float orlo = textureLod( uNuv, ( p - NUV_V * uNuvT * 1.12 ) / 3.7 + h * vec2( 0.21, 0.13 ), max( 0.0, lod + 2.6 ) ).g;
+      if ( lod < 1.0 ) orlo = mix( orlo, textureLod( uNuv, ( p - NUV_V * uNuvT * 1.25 ) / 0.97 - h * vec2( 0.37, 0.52 ), max( 0.0, lod + 4.6 ) ).g, 0.36 * ( 1.0 - max( 0.0, lod ) ) );
+      return clamp( ( d - ( 1.0 - orlo ) * 0.42 ) * ( uNuvPassi < 12 ? 2.3 : 3.0 ), 0.0, 1.0 );
+    }
+    vec4 nuvole( vec3 dir, float cosTheta ) {
+      if ( dir.y < 0.012 ) return vec4( 0.0 );
+      vec4 r = vec4( 0.0 );      // colore premoltiplicato, opacita'
+      float t0 = nuvGuscio( dir.y, 1.4 ), t1 = nuvGuscio( dir.y, 2.3 ), lod = log2( t0 * 0.0013 / ( ${NUV.tile.toFixed(1)} / 256.0 ) );
+      float dt = ( t1 - t0 ) / float( uNuvPassi ), tr = 1.0;
+      float sale = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+      sale = mix( sale, fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), 0.2 );
+      if ( uNuvPassi < 12 ) sale = mix( 0.5, sale, 0.4 );      // con pochi passi il disturbo pieno si vede a puntini
+      vec2 vs = vSunDirection.xz / max( 0.22, vSunDirection.y ) * 0.30;
+      float alone = 0.75 + 1.5 * pow( max( 0.0, cosTheta ), 14.0 );      // orlo d'argento verso il sole
+      for ( int i = 0; i < 16; i ++ ) {
+        if ( i >= uNuvPassi || tr < 0.03 ) break;
+        float f = ( float( i ) + sale ) / float( uNuvPassi ); vec2 p = dir.xz * mix( t0, t1, f );
+        float d = nuvDens( p, f, lod );
+        if ( d > 0.002 ) {
+          float om = nuvDens( p + vs * 0.7, min( 1.0, f + 0.22 ), lod + 0.5 );
+          om = uNuvPassi < 12 ? om * 2.2 : om + 1.4 * nuvDens( p + vs * 1.5, min( 1.0, f + 0.46 ), lod + 1.0 );      // sul telefono una sola lettura d'ombra
+          float a = 1.0 - exp( - d * dt * 7.0 );
+          vec3 c = uNuvSole * alone * ( 0.22 + 0.78 * exp( - 1.5 * om ) ) * ( 0.55 + 0.45 * smoothstep( 0.0, 0.5, f ) ) + uNuvAmb * ( 0.55 + 0.45 * f );
+          r.rgb += tr * a * c; tr *= 1.0 - a;
+        }
+      }
+      r.a = 1.0 - tr; r *= exp( - t0 / 27.0 ) * smoothstep( 0.02, 0.10, dir.y );      // lontano la nuvola si perde nella foschia
+      vec2 q = dir.xz * nuvGuscio( dir.y, 8.0 ) - NUV_V * uNuvT * 1.6;
+      float v = textureLod( uNuv, vec2( q.x * 0.55 + q.y * 0.32, q.y * 1.5 - q.x * 0.5 ) / 74.0, 0.0 ).b * 0.65 + textureLod( uNuv, vec2( q.x * 0.5, q.y * 2.1 ) / 29.0, 0.0 ).b * 0.35;
+      float ci = smoothstep( 0.52, 0.95, v ) * 0.42 * smoothstep( 0.03, 0.22, dir.y );
+      vec3 cc = uNuvSole * ( 0.62 + 0.5 * pow( max( 0.0, cosTheta ), 8.0 ) ) + uNuvAmb * 0.6;
+      r += ( 1.0 - r.a ) * vec4( cc * ci, ci );
+      return r;
+    }
+    void main() {`)
+  .replace('gl_FragColor = vec4( min( retColor', 'vec4 nuv = nuvole( direction, cosTheta ); retColor = min( retColor, vec3( 40.0 ) ) * ( 1.0 - nuv.a ) + nuv.rgb;\n gl_FragColor = vec4( min( retColor');
+sky.renderOrder = 1;      // dopo le case: le nuvole si calcolano solo dove il cielo si vede davvero
+// quanto una nuvola copre il sole adesso (0..1): la luce diretta si attenua piano al suo passaggio
+let velo = 0, veloLuce = 1, forzaSole = 3;
+function nuvolaSulSole() {
+  if (solDir.y < 0.05) return 0;
+  const k = 1.75/solDir.y, u = (solDir.x*k - NUV.vento[0]*skyU.uNuvT.value)/NUV.tile, v = (solDir.z*k - NUV.vento[1]*skyU.uNuvT.value)/NUV.tile, n = NUV.n;
+  const i = Math.floor((u - Math.floor(u))*n) % n, j = Math.floor((v - Math.floor(v))*n) % n;
+  return sat((nuvDati[(j*n + i)*4]/255 - 1 + skyU.uNuvCop.value - 0.05)*6);
+}
+function aggiornaNuvole(dt) {
+  skyU.uNuvT.value = 900 + performance.now()/1000;
+  skyU.uNuvPassi.value = qualita === 'alta' ? 14 : ridotta ? 6 : 10;
+  velo += (nuvolaSulSole() - velo)*Math.min(1, dt*0.7);
+  veloLuce = 1 - 0.42*velo*giorno;
+  sole.intensity = forzaSole*veloLuce;
+}
+
 const stelle = (() => {
   const n = 1400, p = new Float32Array(n*3), c = new Float32Array(n*3); let s = 7;
   const rnd = () => (s = (s*16807) % 2147483647) / 2147483647;
@@ -62917,6 +63022,10 @@ function aggiornaLuce() {
   const forza = 5.6*smooth(-1.5, 10, altG)*lerp(0.75, 1, smooth(10, 40, altG));
   if (altG > -1.5) { luceDir.copy(solDir); if (luceDir.y < 0.035) { luceDir.y = 0.035; luceDir.normalize(); } coloreSole(altG, sole.color); sole.intensity = forza; }
   else { luceDir.copy(lunaDir); sole.color.set(0x9db4e0); sole.intensity = 0.5*notte; }
+  forzaSole = sole.intensity; sole.intensity *= veloLuce;
+  // nuvole: bianche a sole alto, dorate e rosa al tramonto, grigio blu sotto la luna
+  skyU.uNuvSole.value.copy(coloreSole(Math.max(altG, -2), cA)).multiplyScalar(lerp(1.75, 2.5, smooth(6, 26, altG))*smooth(-5, 9, altG)).lerp(cB.setRGB(0.016, 0.020, 0.030), notte);
+  skyU.uNuvCop.value = NUV.copertura*lerp(1, 0.6, notte);      // di notte cielo piu' aperto, le stelle restano visibili
   // cielo: più velato e caldo vicino all'orizzonte
   skyU.turbidity.value = lerp(5, 2.6, smooth(0, 25, altG));
   skyU.rayleigh.value = lerp(2.4, 1.7, smooth(-2, 20, altG));
@@ -62924,6 +63033,7 @@ function aggiornaLuce() {
   const notteCol = cA.set(0x0c1424);
   orizzonte.lerp(notteCol, notte*0.85);
   skyU.uNebbia.value.copy(orizzonte);
+  skyU.uNuvAmb.value.copy(orizzonte).lerp(cB.setRGB(0.30, 0.38, 0.52), 0.35*giorno).multiplyScalar(lerp(0.35, 0.62, giorno));
   // emisferica: cielo + suolo caldo (riflesso della pietra e degli intonaci)
   emi.color.copy(orizzonte).lerp(cB.set(0x5a7bb8), notte*0.6);
   emi.groundColor.set(0x8a7254).multiplyScalar(lerp(0.25, 1, giorno));
@@ -64130,6 +64240,7 @@ function ciclo() {
   }
   // luce, ombre, ambiente
   vento.value = performance.now()/1000;
+  aggiornaNuvole(dt);
   vita.aggiorna(dt);
   aggiornaOmbre(); aggiornaNebbia();
   timerLanterne -= dtv;
