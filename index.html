@@ -96,6 +96,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
   <h3>Veicoli dei venditori</h3>
   <ul><li>Ape: <a href="https://sketchfab.com/3d-models/ape-car-piaggio-threewheel-game-ready-8727ae5094694183adf2f04ee1a67685" target="_blank" rel="noopener">Ape Car Piaggio</a> di arca_done, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificata in gelateria</li>
   <li>Scuolabus: <a href="https://sketchfab.com/3d-models/iveco-daily-2nd-gen-3f7d73f4cddf40ef8c00d2d35513baa7" target="_blank" rel="noopener">Iveco Daily 2nd gen</a> di Randonavt, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificato</li>
+  <li>Suoni d'ambiente: registrazioni di <a href="https://bigsoundbank.com/" target="_blank" rel="noopener">BigSoundBank</a>, Joseph Sardin (CC0); musiche dell'autoradio originali</li>
   <li>Persone: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, &copy; 2020 Microsoft, <a href="modello/persone_LICENZA.txt" target="_blank" rel="noopener">licenza MIT</a>, modificate</li>
   <li>Vespa: <a href="https://sketchfab.com/3d-models/1970-vespa-scooter-non-printable-bf97a3f919ed4228b3e76fd61f071e01" target="_blank" rel="noopener">1970 Vespa Scooter</a> di Kristian LaGrange, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificata</li></ul>
   <h3>Piante</h3>
@@ -62650,7 +62651,7 @@ return { SMAAPass };
 })();
 
 
-const REVISIONE = 39;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 40;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
 const MODELLO_PESO = 196100000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
@@ -62776,7 +62777,7 @@ if (uDet > 0.5 && dFade > 0.01 && vLis < 0.5 && gran < 0.99) {
   vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx);
   float det = dot(dpx, r1);
   vec3 gr = sign(det) * (dh.x*r1 + dh.y*r2);
-  vec3 nn = abs(det)*normal - gr*3.5; float nl = length(nn); if (nl > 1e-6 && nl == nl) normal = nn/nl;
+  vec3 nn = abs(det)*normal - gr*(uLis > 0.5 && uLis < 1.5 ? 1.6 : 3.5); float nl = length(nn); if (nl > 1e-6 && nl == nl) normal = nn/nl;
 }`);
   };
   m.needsUpdate = true;
@@ -63421,7 +63422,9 @@ function creaLuciCase(V) {
   }
   LUCI_CASE.conta.punti = puntiVetrine.length; aggiornaLuciCase();
 }
-function aggiornaLuciCase() {      // vetrine accese negli orari di negozio, piu' visibili col buio; finestre a scaglioni man mano che fa sera
+function aggiornaLuciCase() {
+  if (LAMPADE.maglia) { const a = smooth(.02, .5, fattoreLanterne); LAMPADE.maglia.visible = a > .01; LAMPADE.maglia.material.opacity = .95*a; LAMPADE.maglia.material.color.setRGB(2.4, 1.85, 1.05); }
+  // vetrine accese negli orari di negozio, piu' visibili col buio; finestre a scaglioni man mano che fa sera
   const f = fattoreLanterne, aperto = ora >= 8 ? 1 : .45;
   for (const o of LUCI_CASE.vetrine) { o.material.opacity = lerp(.72, .96, f)*aperto; const k = lerp(.62, .84, f)*o.userData.guadagno; o.material.color.setRGB(k, k*lerp(.93, .82, f), k*lerp(.80, .56, f)); }
   for (const o of LUCI_CASE.finestre) { if (o.userData.pers) o.material.color.setRGB(1.5, 1.05, .55); else o.material.color.setRGB(1.0, .74, .40); o.material.opacity = .96*smooth(o.userData.soglia, o.userData.soglia + .3, f); o.visible = o.material.opacity > .01; }
@@ -63470,6 +63473,20 @@ const serrande = (() => {
     }
   }}; return S;
 })();
+// Lanterne a parete, armature stradali e lampade delle case gia' disegnate sulle facciate (Cris, 27/12/2026: nelle vie secondarie erano spente). Posizioni e misure da luci_case.json,
+// voce lampade; forza delle luci STIMATA. Delle lampade private se ne accende circa la meta', scelta dal programma.
+const LAMPADE = {conta: {}, maglia: null}, FORZA_LAMPADE = {via: [9.5, 34], palo: [15, 46], portico: [3, 12], casa: [1.6, 8], accesa: [2.2, 10]};
+function creaLampade(E) {
+  const P = [], I = [], e = .005;
+  for (const [tipo, x, y, z, nx, ny, h, a0, a1, b0, b1] of E) {
+    if (tipo === 'casa') { const v = Math.sin(x*12.9898 + y*78.233 + z*37.719)*43758.5453; if (v - Math.floor(v) > .55) continue; }
+    LAMPADE.conta[tipo] = (LAMPADE.conta[tipo] || 0) + 1; const p = new THREE.Vector3(x, z + h/2, -y); [p.forza, p.raggio] = FORZA_LAMPADE[tipo]; puntiVetrine.push(p); if (tipo === 'accesa') continue;
+    const o = P.length/3; for (const [k, a, b] of [[-e, a0, b0], [h + e, a1, b1]]) for (const [s, t] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) { const u = s*(a + e), v = t*(b + e); P.push(x - ny*u + nx*v, z + k, -(y + nx*u + ny*v)); }
+    for (const [a, b, c, d] of [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [3, 2, 1, 0], [4, 5, 6, 7]]) I.push(o + a, o + b, o + c, o + a, o + c, o + d);
+  }
+  if (!I.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeBoundingSphere();
+  const m = LAMPADE.maglia = new THREE.Mesh(g, new THREE.MeshBasicMaterial({color: new THREE.Color(1, .80, .50), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide})); m.name = 'Lampade_accese'; m.visible = false; scene.add(m); fogliame.push(m); aggiornaLuciCase();
+}
 async function calcolaCampoLuce() {
   await vetriPronti; const L = puntiLanterne.concat(puntiVetrine), PASSO = 2.5, ALTO = 2, R = 58; if (!puntiLanterne.length) return;
   const da = new THREE.Vector3(Infinity, Infinity, Infinity), a = da.clone().negate(); for (const p of puntiLanterne) { da.min(p); a.max(p); }
@@ -63749,7 +63766,7 @@ try {
   creaInsertiQuadrati(inserti);
   barra.style.width = '100%';
   const ex = gltf.parser.json.extras || {};
-  vetriPronti = fetch(rev('luci_case.json')).then(r => r.ok ? r.json() : null).then(j => { if (!j) return; creaLuciCase(j.vetri); serrande.elenco = j.serrande || []; }).catch(e => console.warn('luci delle case', e));
+  vetriPronti = fetch(rev('luci_case.json')).then(r => r.ok ? r.json() : null).then(j => { if (!j) return; creaLuciCase(j.vetri); serrande.elenco = j.serrande || []; creaLampade(j.lampade || []); }).catch(e => console.warn('luci delle case', e));
   creaIlluminazioneUrbana(ex.lampioni || []);
   stato.textContent = `Piazza del Santuario · ${ex.n_edifici ?? '–'} edifici, terreno 700\u00a0×\u00a0700\u00a0m`;
   onResize();
@@ -65014,7 +65031,34 @@ const vita = (() => {
   }
   // richiamo del gelataio: i browser permettono l'audio solo dopo un tocco o un tasto; il volume cala con la distanza
   let audio = null, suoni = true;
-  for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => { if (audio) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; audio = {ctx: new C(), buf: null}; fetch(rev('modello/richiamo.mp3')).then(r => r.arrayBuffer()).then(b => audio.ctx.decodeAudioData(b)).then(b => { audio.buf = b; }).catch(q => console.warn('richiamo non caricato', q)); }, {passive: true});
+  for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => { if (audio) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; audio = {ctx: new C(), buf: null}; fetch(rev('modello/richiamo.mp3')).then(r => r.arrayBuffer()).then(b => audio.ctx.decodeAudioData(b)).then(b => { audio.buf = b; }).catch(q => console.warn('richiamo non caricato', q)); ambiente.carica(audio.ctx); }, {passive: true});
+  // suoni d'ambiente (Cris, 28/12/2026): brusio dove la gente si ferma, tazzine ai bar, motori e autoradio delle auto. File nostri (tools/prepara_suoni.py). Il volume segue la distanza
+  // dalla sorgente e la direzione; suonano solo le piu' forti. Quali auto hanno la radio accesa e' scelto dal programma.
+  const ambiente = (() => {
+    const NOMI = ['brusio1', 'brusio2', 'tazzine', 'motore', 'radio1', 'radio2'], B = {}, V = new Map(), BAR = [[-101.3, 24.9, -3.6], [57.5, 26.2, -43.4]].map(p => new THREE.Vector3(...p)), MAX = 9, fr = new THREE.Vector3(); let x = null, uscita = null, t = 0;
+    const cala = (d, rif, max) => d >= max ? 0 : rif/Math.max(rif, d)*(1 - (d/max)**2);      // meta' volume a distanza doppia, zero al limite
+    function sorgenti() {
+      const L = [], c = camera.position, agg = (k, nome, p, vol, rif, max, vel = 1) => { const g = vol*cala(p.distanceTo(c), rif, max); if (g > .004) L.push({k, nome, p, g, vel}); }, fila = (k, o, n) => { if (o && o.coda.length > 1) agg(k, n, o.v.pos, .05 + .013*Math.min(4, o.coda.length), 3, 32); };
+      GRUPPI.forEach(g => { if (g.stato === 'parla') { g.suono ||= {n: rnd() < .5 ? 'brusio1' : 'brusio2'}; agg(g.suono, g.suono.n, g.b.pos, .06 + .015*g.L.length, 3, 42); } });
+      fila('lupini', LUPINI, 'brusio2'); fila('gelati', GELATI, 'brusio1');
+      if (ora >= 6.5 && ora < 23.5) BAR.forEach((p, i) => { const pieno = ora < 11 || (ora > 17 && ora < 22) ? 1 : .7; agg('bar' + i, 'tazzine', p, .55*pieno, 4, 34); agg('gente' + i, i ? 'brusio1' : 'brusio2', p, .07*pieno, 4, 34); });
+      for (const a of AUTO) if (a.vivo && !(a.tPark > 0)) { a.radio ??= a.bus || rnd() > .4 ? '' : rnd() < .5 ? 'radio1' : 'radio2'; agg(a, 'motore', a.pos, (a.bus ? .34 : .24)*(.45 + .55*Math.min(1, a.v/8)), 4, 75, (a.bus ? .62 : .8) + .05*a.v); if (a.radio) agg(a.suono ||= {}, a.radio, a.pos, .075, 4, 38); }
+      return L.sort((a, b) => b.g - a.g).slice(0, MAX);
+    }
+    function accendi(o) {
+      const f = B[o.nome], s = x.createBufferSource(), g = x.createGain(), q = x.createStereoPanner ? x.createStereoPanner() : null; s.buffer = f; s.loop = true; s.loopStart = .1; s.loopEnd = f.duration < 1 ? f.duration : .1 + f.periodo; g.gain.value = 0;
+      s.connect(g); if (q) { g.connect(q); q.connect(uscita); } else g.connect(uscita); s.start(0, .1 + rnd()*f.periodo*.95); return {s, g, q, nome: o.nome, fine: 0};
+    }
+    return {V, sorgenti, get livelli() { return [...V.values()].map(v => [v.nome, v.g.gain.value]); },
+      carica(c) { x = c; uscita = c.createDynamicsCompressor ? c.createDynamicsCompressor() : c.createGain(); uscita.connect(c.destination); const P = {brusio1: 28, brusio2: 28, tazzine: 24, motore: 8, radio1: 8*4*60/118, radio2: 8*4*60/92};
+        NOMI.forEach(n => fetch(rev(`modello/suoni/${n}.mp3`)).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => c.decodeAudioData(b)).then(b => { b.periodo = P[n]; B[n] = b; }).catch(e => console.warn('suono non caricato', n, e))); },
+      aggiorna(dt) {
+        if (!x || (t += dt) < .1) return; t = 0; const L = suoni && attiva && !document.hidden ? sorgenti() : [], qui = x.currentTime, vive = new Set(); camera.getWorldDirection(fr); const h = Math.hypot(fr.x, fr.z) || 1;
+        for (const o of L) { if (!B[o.nome]) continue; let v = V.get(o.k); if (!v) V.set(o.k, v = accendi(o)); vive.add(o.k); v.fine = 0; v.g.gain.setTargetAtTime(o.g, qui, .15); v.s.playbackRate.setTargetAtTime(o.vel, qui, .25);
+          if (v.q) { const dx = o.p.x - camera.position.x, dz = o.p.z - camera.position.z, d = Math.hypot(dx, dz) || 1; v.q.pan.setTargetAtTime(.75*Math.min(1, d/3)*(dz*fr.x - dx*fr.z)/(d*h), qui, .1); } }
+        for (const [k, v] of V) if (!vive.has(k)) { if (!v.fine) { v.fine = qui + 1; v.g.gain.setTargetAtTime(0, qui, .2); } else if (qui > v.fine) { v.s.stop(); v.s.disconnect(); v.g.disconnect(); v.q?.disconnect(); V.delete(k); } }
+      }};
+  })();
   function richiamo(pos) {
     if (!suoni || !attiva || !audio || !audio.buf || document.hidden) return; const d = pos.distanceTo(camera.position); if (d > 160) return;
     const x = audio.ctx, s = x.createBufferSource(), g = x.createGain(); s.buffer = audio.buf; g.gain.value = .45*Math.pow(6/Math.max(6, d), .9); let n = g; if (x.createStereoPanner) { const q = x.createStereoPanner(); camera.getWorldDirection(v2); const a = Math.atan2(pos.x - camera.position.x, pos.z - camera.position.z) - Math.atan2(v2.x, v2.z); q.pan.value = -.7*Math.sin(a); g.connect(q); n = q; } s.connect(g); n.connect(x.destination); s.start(); return true;
@@ -65056,7 +65100,7 @@ const vita = (() => {
       for (let k = 0; k < 40 && AUTO.filter(a => a.vivo).length < 1; k++) parteAuto(tra(.15, .5));
       for (let k = 0; k < 40 && PED.filter(a => a.vivo).length < Math.min(4, max().ped); k++) parteePed(tra(.2, .8));
     },
-    aggiorna(dt) { if (!pronta || !attiva) return; vista(); mAuto.fa.emissiveIntensity = 6*fattoreLanterne; mAuto.luce.opacity = .30*fattoreLanterne; mAuto.luce.visible = fattoreLanterne > .02; passo(dt); dettaglioGente(); },
+    ambiente, aggiorna(dt) { if (pronta) ambiente.aggiorna(dt); if (!pronta || !attiva) return; vista(); mAuto.fa.emissiveIntensity = 6*fattoreLanterne; mAuto.luce.opacity = .30*fattoreLanterne; mAuto.luce.visible = fattoreLanterne > .02; passo(dt); dettaglioGente(); },
     avanza(sec) { vista(); for (let t = 0; t < sec; t += .05) passo(.05); },
     imposta(v) { attiva = v; g_.visible = v; const b = $('vita'); if (b) { b.textContent = 'Auto e pedoni: ' + (v ? 'sì' : 'no'); b.setAttribute('aria-pressed', v ? 'true' : 'false'); } },
     get attiva() { return attiva; },
@@ -65199,7 +65243,7 @@ function applicaHash() {
 addEventListener('hashchange', applicaHash);
 applicaHash();
 // accesso per prove dalla console (alberi di prova, misure)
-window.V3D = {serrande, LUNA, posizioneLuna, impostaData, vita, LUCI_CASE, passi, bloccato, preparazione, get composer() { return composer; }, get levigata() { return levigata; }, scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, suoloCalpestabile, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: renderer.campoLuce.uCampoForza.value > 0 ? puntiLanterne.length : 0, factor: fattoreLanterne}), fps: () => fps};
+window.V3D = {serrande, LAMPADE, puntiVetrine, puntiLanterne, LUNA, posizioneLuna, impostaData, vita, LUCI_CASE, passi, bloccato, preparazione, get composer() { return composer; }, get levigata() { return levigata; }, scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, suoloCalpestabile, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: renderer.campoLuce.uCampoForza.value > 0 ? puntiLanterne.length : 0, factor: fattoreLanterne}), fps: () => fps};
 ciclo();
 preparaProgrammi();
 }
