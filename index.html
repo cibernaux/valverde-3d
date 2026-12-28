@@ -84,7 +84,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
       <button id="meteo" aria-label="Meteo">Meteo: a caso</button>
     </div>
   </div>
-  <p id="aiuto"><span id="aiutoTast">Si parte già a piedi: mouse per guardare, <b>WASD</b> per muoversi, <b>Maiusc</b> per correre, <b>F</b> volo/a piedi, <b>Spazio/C</b> su/giù in volo, <b>Esc</b> per liberare il mouse, clic sulla scena per rientrare.</span><span id="aiutoTouch">Joystick sinistro per muoversi, destro per guardare.</span></p>
+  <p id="aiuto"><span id="aiutoTast">Clic su <b>Entra</b> o sulla scena, poi mouse per guardare, <b>WASD</b> per muoversi, <b>Maiusc</b> per correre, <b>F</b> volo/a piedi, <b>Spazio/C</b> su/giù in volo, <b>Esc</b> per uscire.</span><span id="aiutoTouch">Joystick sinistro per muoversi, destro per guardare.</span></p>
   </div>
 </div>
 <dialog id="crediti" aria-labelledby="titCrediti">
@@ -62652,7 +62652,7 @@ return { SMAAPass };
 })();
 
 
-const REVISIONE = 50;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 51;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
 const MODELLO_TEL = [1, 2, 3, 4, 5].map(i => `modello_tel/parte_${i}.glb`);      // telefoni: stessa geometria, texture a meta' lato
@@ -64250,19 +64250,16 @@ impostaOra(PRESET.mezzogiorno);      // avvio a mezzogiorno, qualita' alta e fin
 // ---------- comandi
 const controls = new PointerLockControls(camera, document.body);
 let volo = false, vy = 0;
-// Cris, 28/12/2026: a modello caricato si e' gia' dentro, a piedi. Il browser cattura il mouse solo dopo un gesto: fino al primo passo o clic si guarda muovendo il mouse
-let entrato = false;
-function entraSubito() { if (TOUCH) return; entrato = true; $('mirino').style.display = 'block'; }
-document.addEventListener('mousemove', e => { if (!entrato || controls.isLocked || e.target !== renderer.domElement) return; camera.rotation.y -= e.movementX*.002; camera.rotation.x = Math.max(-1.4, Math.min(1.4, camera.rotation.x - e.movementY*.002)); });
+// Cris, 28/12/2026: sul telefono si e' gia' a piedi a modello caricato (joystick attivi, senza «Entra»); al computer si entra a mano, con «Entra» o un clic sulla scena
 const tasti = {};
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; tasti[e.code] = true; if (e.code === 'KeyF' && !e.repeat) cambiaModo(); if (entrato && !e.repeat && !controls.isLocked && !$('crediti').open && /^(Key[WASD]|Arrow)/.test(e.code)) $('entra').onclick(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; tasti[e.code] = true; if (e.code === 'KeyF' && !e.repeat) cambiaModo(); });
 addEventListener('keyup', e => { tasti[e.code] = false; });
 addEventListener('blur', () => { for (const k in tasti) tasti[k] = false; });
 controls.addEventListener('unlock', () => { for (const k in tasti) tasti[k] = false; });
-$('entra').onclick = () => { try { document.body.requestPointerLock()?.catch?.(() => {}); } catch (_) {} };      // rifiuto del browser: si resta a guardare muovendo il mouse
+$('entra').onclick = () => { try { document.body.requestPointerLock()?.catch?.(() => {}); } catch (_) {} };      // rifiuto del browser: si resta fuori, senza errori
 if (!TOUCH) renderer.domElement.addEventListener('click', () => { if (pronto && !controls.isLocked) $('entra').onclick(); });      // finestrella chiusa: col mouse si entra cliccando sulla scena
 controls.addEventListener('lock', () => { $('hud').style.opacity = .25; $('mirino').style.display = 'block'; });
-controls.addEventListener('unlock', () => { entrato = false; $('hud').style.opacity = 1; $('mirino').style.display = 'none'; });
+controls.addEventListener('unlock', () => { $('hud').style.opacity = 1; $('mirino').style.display = 'none'; });
 function cambiaModo() { volo = !volo; $('modo').textContent = 'Modo: ' + (volo ? 'volo' : 'a piedi'); vy = 0; }
 $('modo').onclick = cambiaModo;
 
@@ -65790,7 +65787,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 if (TEL) campioniAlta = 2;
 if (TEL > 1) { sceltaQualita = autoFatto = true; ridotta = false; qualita = 'bassa'; }
 impostaQualita(qualita);
-piazza(); if (pronto) entraSubito();
+piazza();
 
 // ---------- viste richiamabili via hash (es. #aerea,tramonto,bassa · #piazza · #sera · #fps)
 const VISTE = {piazza, municipio, retro, aerea: () => $('vaiAerea').onclick()};
