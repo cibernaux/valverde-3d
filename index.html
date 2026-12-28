@@ -62652,7 +62652,7 @@ return { SMAAPass };
 })();
 
 
-const REVISIONE = 45;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 46;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
 const MODELLO_PESO = 196100000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
@@ -64972,7 +64972,7 @@ const vita = (() => {
   }
   function creaLupini(o) {
     const M = (c, x) => new THREE.MeshStandardMaterial({color: c, roughness: .45, envMapIntensity: .7, ...x}), G = new THREE.Group(), e = o.e, u = new THREE.Vector3(e[0], 0, -e[1]), v = new THREE.Vector3(-e[1], 0, -e[0]);
-    const P = k => new THREE.Vector3(o[k][0], o[k][2], -o[k][1]); G.position.copy(P('vespa')); G.rotation.y = Math.atan2(v.x, v.z); G.name = 'Vespa_lupini'; g_.add(G);
+    const P = k => new THREE.Vector3(o[k][0], o[k][2], -o[k][1]); G.position.copy(P('vespa')); G.rotation.set(0, Math.atan2(v.x, v.z), 0, 'YXZ'); G.name = 'Vespa_lupini'; g_.add(G);
     const omb = m => { m.castShadow = m.receiveShadow = true; return m; }, HS = .80;      // quota della sella
     new GLTFLoader().load(rev('modello/vespa.glb'), q => { q.scene.traverse(m => { if (m.isMesh) { omb(m); m.material.envMapIntensity = .45; if (m.material.transparent) m.castShadow = false; } }); q.scene.rotation.y = Math.PI; q.scene.position.z = -.61; G.add(q.scene); }, undefined, () => console.warn('Vespa non caricata'));
     // contenitori bassi: lato lungo di traverso alla sella (asse x della Vespa)
@@ -65241,23 +65241,54 @@ const vita = (() => {
       b.position.set(0, L*.60, .006); s.position.set(0, L*.28, .020); g.position.set(x, y0, z0 + (a.bus ? .02 : .028)); g.rotation.x = -inc; pi.verso = -1; pi.corsa = 1.35; pi.add(b, s, n); g.add(pi); a.gr.add(g); for (const m of [b, s]) { m.castShadow = false; m.position.set(-m.position.y, 0, m.position.z); m.rotation.z = Math.PI/2; } return pi; });      // a riposo stese verso il lato del passeggero
   }
   // il venditore finisce di servire, poi parte col suo mezzo lungo il Corso; torna quando ha smesso e nessuno guarda
+  // (Cris, 28/12/2026) chi non sta servendo parte dopo 5 secondi di pioggia, l'altro qualche secondo piu' tardi; la Vespa si gira a mano, si mette in moto col piede e va col muso avanti (il muso guarda -z)
+  const LIBERI = /^(riposo|si stacca|va alla Vespa|saluta|torna|si gira|richiamo)$/, MARCE = {vespa: [3.2, 5.4, 7.8, 11.5], ape: [2.7, 4.7, 7.1, 10.8]};
+  const versoDi = l => l.G.rotation.y + (l === LUPINI ? Math.PI : 0);
+  function unColpo(nome, pos, vol, rif = 3) { const B = ambiente.B[nome]; if (!B || !siSente(pos, 60)) return; const x = audio.ctx, u = suonoDa(pos, vol, rif), q = x.createBufferSource(); q.buffer = B; q.connect(u); q.start(); setTimeout(() => u.disconnect(), B.duration*1000 + 200); }
+  function motoreMezzo(u, dt, vespa, pos) {      // giri, marce e sforzo: li legge l'audio
+    if (!u.mot) return; const V = MARCE[vespa ? 'vespa' : 'ape']; u.eta = (u.eta || 0) + dt; let meta = 1380 + 90*Math.sin(u.eta*5.1) + 70*Math.sin(u.eta*8.7);
+    if (u.scatta > 0) { u.scatta -= dt; meta = 3900; } if (u.f === 'va') meta = Math.max(u.v < .75*V[0] && u.m === 0 ? 2700 : 1700, u.v/V[u.m]*5600);
+    if (u.cambio > 0) { u.cambio -= dt; u.carico = 0; } else { u.carico = lerp(u.carico || 0, u.f === 'va' && u.v < u.vt - .15 || u.scatta > 0 ? 1 : .15, Math.min(1, dt*8)); if (u.f === 'va' && u.m < 3 && u.v/V[u.m] > .87) { u.m++; u.cambio = .40; unColpo('innesto', pos, vespa ? .24 : .34); } }
+    u.rpm = lerp(u.rpm || 900, meta, Math.min(1, dt*(u.cambio > 0 ? 5 : 9)));
+  }
   function fugaVenditore(l, dt) {
-    const p = l.v, vespa = l === LUPINI; let u = l.fuga;
-    if (!u) { if (!piove() || !p.vivo || !l.G.visible) return false; for (const c of l.coda) if (c.stato === 'coda') congeda(l, c); if (l.stato !== 'riposo' || l.coda.length) return false;
-      l.casa ||= {p: l.G.position.clone(), r: l.G.rotation.clone(), v: p.pos.clone(), y: p.gr.rotation.y, z: vespa ? l.vasche.map(b => b.position.z) : 0}; if (p.chinato) { p.chinato = null; } u = l.fuga = {f: 'sale', t: 0}; p.v = 0; }
-    p.eta += dt; const G = l.G;
-    if (u.f === 'sale') { const q = V_.f.set(vespa ? .55 : 1.05, 0, vespa ? -.05 : .95); G.localToWorld(q); if (vaiA(p, q.x, l.casa.v.y, q.z, dt, 1.3) || (u.t += dt) > 9) { u.f = 'monta'; u.t = 0; if (!vespa) p.gr.visible = false; } return true; }
-    if (u.f === 'monta') { u.t += dt; if (vespa) { inSella(l, dt); } if (u.t > 1.6 && stradaLibera({pos: G.position, dir: V_.a.set(Math.sin(G.rotation.y), 0, Math.cos(G.rotation.y))})) { u.per = strade.find(q => q.nome === 'corso_est') || strade[0]; const c = l.casa.p; let b = 0, m = 1e9; u.per.P.forEach((q, i) => { const d = Math.hypot(q[0] - c.x, -q[1] - c.z); if (d < m) { m = d; b = i; } });
-        const s1 = Math.min(u.per.lung - 1, u.per.s[b] + 8), i = su(u.per, s1, v1), A = c, D = v1.clone(), h = l.casa.r.y, k = A.distanceTo(D)*.42, B = A.clone().add(new THREE.Vector3(Math.sin(h)*k, 0, Math.cos(h)*k)), T = new THREE.Vector3(), P = u.per.P, a_ = P[Math.max(0, i - 2)], b_ = P[Math.min(P.length - 1, i + 2)], tl = Math.hypot(b_[0] - a_[0], b_[1] - a_[1]) || 1; T.set((b_[0] - a_[0])/tl, 0, -(b_[1] - a_[1])/tl); const E = D.clone().addScaledVector(T, -k);
-        u.cur = new THREE.CubicBezierCurve3(A.clone(), B, E, D); u.lc = u.cur.getLength(); u.s1 = s1; u.s = 0; u.v = 0; u.f = 'va'; } return true; }
-    if (u.f === 'va') { let vt = 7; for (const b of AUTO) if (b.vivo) { const dx = b.pos.x - G.position.x, dz = b.pos.z - G.position.z, av = dx*Math.sin(G.rotation.y) + dz*Math.cos(G.rotation.y), la = Math.abs(dx*Math.cos(G.rotation.y) - dz*Math.sin(G.rotation.y)); if (av > 0 && av < 14 && la < 1.7) vt = Math.min(vt, Math.max(0, (av - 5)*.8)); }
-      if (u.s < u.lc) vt = Math.min(vt, 3.2); u.v += Math.max(-4*dt, Math.min(1.5*dt, vt - u.v)); u.s += u.v*dt; const c = u.s < u.lc, pos = (s, w) => { if (s < u.lc) u.cur.getPointAt(sat(s/u.lc), w); else { su(u.per, u.s1 + s - u.lc, w); } return w; }; pos(u.s, G.position); pos(u.s + .8, v2); const dy = v2.y - G.position.y, dx = v2.x - G.position.x, dz = v2.z - G.position.z; if (Math.hypot(dx, dz) > .05) { gira2(G, Math.atan2(dx, dz), dt); G.rotation.x = -Math.atan2(dy, Math.hypot(dx, dz)); }
-      if (vespa) { inSella(l, dt); G.rotation.z = -.25*sat(u.v/6)*Math.max(-1, Math.min(1, angolo(G.rotation.y, Math.atan2(dx, dz))*2)); } if (!c && u.s1 + u.s - u.lc > u.per.lung - 2 || u.s > 30 && !inVista(G.position, 200)) { G.visible = p.gr.visible = false; p.vivo = false; u.f = 'via'; } return true; }
-    if (!piove() && meteo.pioggia < .02 && bagnato.value < .75 && !inVista(l.casa.p, 90)) { G.position.copy(l.casa.p); G.rotation.copy(l.casa.r); if (vespa) l.vasche.forEach((b, i) => { b.position.z = l.casa.z[i]; }); p.pos.copy(l.casa.v); p.gr.rotation.y = l.casa.y; p.gr.rotation.x = 0; p.vivo = true; l.fuga = null; }
+    const p = l.v, vespa = l === LUPINI, G = l.G; let u = l.fuga;
+    if (!u) {
+      if (meteo.pioggia <= .02) { l.tFuga = null; return false; } if (!p.vivo || !G.visible) return false;
+      if (l.tFuga == null) { const L = [LUPINI, GELATI].filter(q => q).sort(() => rnd() - .5); L.forEach((q, i) => { q.tFuga = 5 + (!i ? 0 : q === GELATI ? tra(8, 12) : tra(3, 7)); }); } l.tFuga -= dt;
+      for (const c of l.coda) if (c.stato === 'coda') congeda(l, c); else if (c.stato === 'arriva') { c.p.verso = -1; c.p.arrivo = () => { c.p.verso = -1; }; c.stato = 'via'; for (const q of c.L) q.di = null; }      // chi arriva torna indietro
+      l.coda = l.coda.filter(c => c.stato !== 'via'); if (l.tFuga > 0 || !LIBERI.test(l.stato) || l.coda.some(c => c.stato === 'davanti')) return false;
+      l.casa ||= {p: G.position.clone(), r: G.rotation.clone(), v: (vespa ? l.P.riposo : l.P.serve).clone(), y: vespa ? l.yR : l.yS, z: vespa ? l.vasche.map(b => b.position.z) : 0};
+      if (p.chinato) { if (vespa) { p.os[1].rotation.x -= p.chinato[0]; p.os[2].rotation.x -= p.chinato[1]; p.chinato = null; } else { p.os[1].rotation.x -= p.chinato; p.chinato = 0; } } if (l.fischietto) l.fischietto.visible = false;
+      l.stato = 'riposo'; u = l.fuga = {f: 'sale', t: 0, m: 0, v: 0, vt: 0, rpm: 0}; p.v = 0;
+      u.per = strade.find(q => q.nome === 'corso_est') || strade[0]; let b = 0, m = 1e9; u.per.P.forEach((q, i) => { const d = Math.hypot(q[0] - l.casa.p.x, -q[1] - l.casa.p.z); if (d < m) { m = d; b = i; } });
+      u.s1 = Math.min(u.per.lung - 1, u.per.s[b] + (vespa ? 11 : 8)); const i = su(u.per, u.s1, v1), P = u.per.P, a_ = P[Math.max(0, i - 2)], b_ = P[Math.min(P.length - 1, i + 2)], tl = Math.hypot(b_[0] - a_[0], b_[1] - a_[1]) || 1; u.D = v1.clone(); u.T = new THREE.Vector3((b_[0] - a_[0])/tl, 0, -(b_[1] - a_[1])/tl); }
+    p.eta += dt; if (l.coda.length) muoviCoda(l, dt, false, false); motoreMezzo(u, dt, vespa, G.position);
+    if (u.f === 'sale') { const q = V_.f.set(vespa ? .56 : 1.05, 0, vespa ? -.74 : .95); G.localToWorld(q); if (vaiA(p, q.x, l.casa.v.y, q.z, dt, 1.3) || (u.t += dt) > 9) { u.f = vespa ? 'gira' : 'monta'; u.t = 0; if (!vespa) p.gr.visible = false; } return true; }
+    if (u.f === 'gira') {      // a mano, tenendo il manubrio: la Vespa ruota sulla ruota di dietro finche' guarda lungo la strada
+      const d = angolo(versoDi(l), Math.atan2(u.T.x, u.T.z)), k = Math.min(Math.abs(d), dt*.70*Math.min(1, .25 + Math.abs(d)*2)); G.rotation.y += Math.sign(d)*k; G.updateMatrixWorld(true); u.t += dt;
+      p.pos.copy(suVespa(.56, 0, -.74, V_.f)); p.pos.y = l.casa.v.y; gira(p, versoDi(l) + .30, dt); p.v = Math.min(.62, .2 + Math.abs(d)); posa(p, dt); p.gr.updateMatrixWorld(true); porta(p, 1, suVespa(.30, .98, -.90, V_.f), .7);
+      if (Math.abs(d) < .03 || u.t > 9) { u.f = 'monta'; u.t = 0; p.v = 0; } return true; }
+    if (u.f === 'monta') { u.t += dt; const h = versoDi(l), dopo = q => u.t >= q && u.t - dt < q;
+      if (vespa) { u.calcio = 0; for (const q of [1.1, 2.3]) { if (dopo(q)) unColpo('pedivella', G.position, .60); u.calcio = Math.max(u.calcio, Math.sin(Math.PI*sat((u.t - q)/.62))); } if (dopo(2.72)) { u.mot = true; u.rpm = 1500; u.scatta = .45; } if (dopo(3.7)) u.scatta = .28; inSella(l, dt, u.calcio); }
+      else { if (dopo(.9)) avviamento(G.position); if (dopo(1.6)) { u.mot = true; u.rpm = 1400; u.scatta = .5; } }
+      if (u.t > (vespa ? 4.2 : 3.0) && stradaLibera({pos: G.position, dir: V_.a.set(Math.sin(h), 0, Math.cos(h))})) { const A = l.casa.p, k = A.distanceTo(u.D)*.42;
+        u.cur = new THREE.CubicBezierCurve3(A.clone(), A.clone().add(new THREE.Vector3(Math.sin(h)*k, 0, Math.cos(h)*k)), u.D.clone().addScaledVector(u.T, -k), u.D); u.lc = u.cur.getLength(); u.s = 0; u.v = 0; u.f = 'va'; unColpo('innesto', G.position, vespa ? .24 : .34); } return true; }
+    if (u.f === 'va') { let vt = 7; const h = versoDi(l), sn = Math.sin(h), cs = Math.cos(h); for (const b of AUTO) if (b.vivo) { const dx = b.pos.x - G.position.x, dz = b.pos.z - G.position.z, av = dx*sn + dz*cs, la = Math.abs(dx*cs - dz*sn); if (av > 0 && av < 14 && la < 1.7) vt = Math.min(vt, Math.max(0, (av - 5)*.8)); }
+      if (u.s < u.lc) vt = Math.min(vt, 3.2); u.vt = vt; u.v += Math.max(-4*dt, Math.min(u.cambio > 0 ? 0 : 1.5*dt, vt - u.v)); u.s += u.v*dt; const c = u.s < u.lc, pos = (s, w) => { if (s < u.lc) u.cur.getPointAt(sat(s/u.lc), w); else su(u.per, u.s1 + s - u.lc, w); return w; }; pos(u.s, G.position); pos(u.s + (vespa ? 1.25 : .8), v2); const dy = v2.y - G.position.y, dx = v2.x - G.position.x, dz = v2.z - G.position.z, y = Math.atan2(dx, dz), sv = angolo(h, y);
+      if (Math.hypot(dx, dz) > .05) { gira2(G, y - (vespa ? Math.PI : 0), dt); G.rotation.x = (vespa ? 1 : -1)*Math.atan2(dy, Math.hypot(dx, dz)); }
+      if (vespa) { G.rotation.z = lerp(G.rotation.z, .25*sat(u.v/6)*Math.max(-1, Math.min(1, sv*2)), Math.min(1, dt*6)); inSella(l, dt, 0); }
+      if (!c && u.s1 + u.s - u.lc > u.per.lung - 2 || u.s > 30 && !inVista(G.position, 200) && G.position.distanceTo(camera.position) > 60) { G.visible = p.gr.visible = false; p.vivo = false; u.mot = false; u.f = 'via'; } return true; }
+    if (!piove() && meteo.pioggia < .02 && bagnato.value < .75 && !inVista(l.casa.p, 90)) { G.position.copy(l.casa.p); G.rotation.copy(l.casa.r); if (vespa) { l.vasche.forEach((b, i) => { b.position.z = l.casa.z[i]; }); ritiraGamba(p); } p.pos.copy(l.casa.v); p.gr.rotation.y = l.casa.y; p.gr.rotation.x = 0; p.vivo = true; l.fuga = l.tFuga = null; }
     return true;
   }
   const gira2 = (G, y, dt) => { G.rotation.y += angolo(G.rotation.y, y)*Math.min(1, dt*6); };
-  function inSella(l, dt) { const p = l.v, G = l.G; l.vasche.forEach((b, i) => { b.position.z += (l.casa.z[i] - .13 - b.position.z)*Math.min(1, dt*4); }); G.updateMatrixWorld(true); p.pos.copy(suVespa(0, .16, .02, V_.f)); p.gr.rotation.y = G.rotation.y; posaFerma(p, dt, .64, false, 0); p.gr.updateMatrixWorld(true); porta(p, 0, suVespa(-.30, .98, .40, V_.f), .9); porta(p, 1, suVespa(.30, .98, .40, V_.f), .9); }
+  const ritiraGamba = p => { const k = p.gamba; if (k) { p.os[7].rotation.x -= .62*k; p.os[9].rotation.x += .95*k; p.gamba = 0; } };
+  function inSella(l, dt, calcio) {      // seduto davanti, verso il muso; i contenitori scivolano dietro di lui sulla sella. calcio: 0-1, la gamba destra spinge il pedale
+    const p = l.v, G = l.G, dietro = l.casa.z[0] > l.casa.z[1] ? [.07, -.17] : [-.17, .07]; l.vasche.forEach((b, i) => { b.position.z += (dietro[i] - b.position.z)*Math.min(1, dt*4); }); G.updateMatrixWorld(true); ritiraGamba(p);
+    p.pos.copy(suVespa(.03*calcio, .27 + .09*calcio, -.43, V_.f)); p.gr.rotation.y = versoDi(l); posaFerma(p, dt, .53, false, 0); p.gamba = calcio; p.os[7].rotation.x += .62*calcio; p.os[9].rotation.x -= .95*calcio;
+    p.gr.updateMatrixWorld(true); porta(p, 0, suVespa(.30, .98, -.90, V_.f), .9); porta(p, 1, suVespa(-.30, .98, -.90, V_.f), .9);
+  }
   // --- Ape dei gelati: nella fascia di sosta del Corso, ai piedi della gradinata. x locale = verso il gelataio, z = verso il muso
   let GELATI = null;
   const GUSTI = [0x7a4a2e, 0xcfa06c, 0xa4ba68, 0xf6eec4, 0xe2606a, 0xf0e2cc, 0x966848, 0xecd6b0, 0x70324e], POZ = [0, .40, -.40].flatMap(x => [-.25, -.72, -1.19].map(z => [x, z])), YB = 1.178;
@@ -65299,8 +65330,13 @@ const vita = (() => {
     L.push({m: [.74, 1.42, -.98], d: .5, inc: -.4, fine: () => { l.G.add(l.spatola); l.spatola.position.set(.62, 1.27, -.98); l.spatola.rotation.set(-1.45, 0, 0); l.inMano = false; }}); scelti.forEach(k => togli(k, true)); return L;
   }
   const PAUSA_FISCHIO = 600;      // secondi fra un fischio e l'altro (Cris 27/12/2026: 10 minuti); dopo ogni fischio arrivano 4-6 gruppi
+  function passeggiaCono(dt) {
+    for (const q of PED) if (q.vivo && q.cono && q.sacchi.length) {      // passeggia col cono in mano, ogni tanto lo assaggia; il gelato cala e finisce
+      const g = q.cono; g.t += dt; const m = Math.max(0, Math.sin(g.t*.9 + q.seme)) ** 3; if (g.t > 75) { togliSacchi(q); q.cono = null; continue; } g.palle.forEach((b, i) => { b.scale.set(...g.dim).multiplyScalar(1 - .85*sat(g.t/70 - (i ? 0 : .15))); }); g.panna.scale.setScalar(Math.max(.01, 1 - g.t/22));
+      if (q.pos.distanceToSquared(camera.position) < 70*70) { q.gr.updateMatrixWorld(true); q.gr.localToWorld(V_.f.set(-.15 + .08*m, 1.20 + .13*m, .27)); porta(q, 0, V_.f, 1.1); g.rotation.x = 1.1; } } else if (q.cono) q.cono = null;
+  }
   function muoviGelati(dt) {
-    const l = GELATI; if (!l || fugaVenditore(l, dt)) return; const p = l.v, apre = ora >= 10 && ora < 22; p.eta += dt; l.tFis -= dt;
+    passeggiaCono(dt); const l = GELATI; if (!l || fugaVenditore(l, dt)) return; const p = l.v, apre = ora >= 10 && ora < 22; p.eta += dt; l.tFis -= dt;
     if (l.stato === 'riposo' && !l.coda.length) l.G.visible = p.gr.visible = p.vivo = apre;
     if (apre && !piove() && l.coperchi.length && l.tArr > 0 && (l.tArr -= dt) <= 0) { if (nuovoGelati()) { l.prove = 0; if (--l.daVenire > 0) l.tArr = tra(15, 40); } else if (l.prove++ < 240) l.tArr = 2; }      // i clienti arrivano dopo il richiamo
     const suApe = (a, w) => l.G.localToWorld(w.set(a[0], a[1], a[2]));
@@ -65312,9 +65348,6 @@ const vita = (() => {
       c.m1 ||= polso(T, 0, new THREE.Vector3()).clone(); c.m2 ||= polso(a, 0, new THREE.Vector3()).clone(); const k = 1 - Math.exp(-dt*5); c.m1.lerp(w, k); c.m2.lerp(w, t > .4 ? k : 0); if (t < 1.35) porta(T, 0, c.m1, 1.1); porta(a, 0, c.m2, 1.1);
       if (t > 1.15 && !c.passa.dato) { c.passa.dato = true; dai(a, g); } if (t > 1.6) { mangia(a, g); c.passa = c.m1 = c.m2 = null; } }
     for (const c of l.coda) if (c.stato === 'davanti' && c.ordini && !c.ordini.length && !c.passa && !c.inCorso) congeda(l, c);
-    for (const q of PED) if (q.vivo && q.cono && q.sacchi.length) {      // passeggia col cono in mano, ogni tanto lo assaggia; il gelato cala e finisce
-      const g = q.cono; g.t += dt; const m = Math.max(0, Math.sin(g.t*.9 + q.seme)) ** 3; if (g.t > 75) { togliSacchi(q); q.cono = null; continue; } g.palle.forEach((b, i) => { b.scale.set(...g.dim).multiplyScalar(1 - .85*sat(g.t/70 - (i ? 0 : .15))); }); g.panna.scale.setScalar(Math.max(.01, 1 - g.t/22));
-      if (q.pos.distanceToSquared(camera.position) < 70*70) { q.gr.updateMatrixWorld(true); q.gr.localToWorld(V_.f.set(-.15 + .08*m, 1.20 + .13*m, .27)); porta(q, 0, V_.f, 1.1); g.rotation.x = 1.1; } } else if (q.cono) q.cono = null;
     const c = l.coda.find(q => q.stato === 'davanti'), viene = l.coda.some(q => q.stato !== 'si avvia' && (q.stato !== 'arriva' || q.p.pos.distanceTo(l.P.cliente) < 5)), lon = p.pos.distanceToSquared(camera.position) > 70*70, passaA = (s, t) => { l.stato = s; l.t = t || 0; }, [A, S] = l.w;
     if (p.chinato) { p.os[1].rotation.x -= p.chinato; p.chinato = 0; } l.fischietto.visible = l.stato === 'richiamo';
     if (l.stato === 'riposo') { if ((p.tOcchi = (p.tOcchi ?? 3) - dt) <= 0) { p.occhi = rnd() < .6 ? tra(-1, 1) : 0; p.tOcchi = tra(2.5, 6); }
@@ -65340,7 +65373,7 @@ const vita = (() => {
   // Ogni auto ha due voci: il motore, che segue i giri (tre cilindri, quattro, diesel, bus; ogni esemplare un po' diverso), e il fruscio delle gomme, che cresce col quadrato circa della velocita'
   // e si fa piu' chiaro. Con la distanza calano volume e acuti. Quali auto hanno la radio accesa e' scelto dal programma.
   const ambiente = (() => {
-    const PER = {fondo: 30, tazzine: 24, fruscio: 8, mot_tre: 4, mot_quattro: 4, mot_diesel: 4, pioggia: 16, gocce: 16, radio1: 8*4*60/118, radio2: 8*4*60/92}, B = {}, V = new Map(), BAR = [[-101.3, 24.9, -3.6], [57.5, 26.2, -43.4]].map(p => new THREE.Vector3(...p)), MAX = 12, fr = new THREE.Vector3(); let x = null, uscita = null, t = 0;
+    const PER = {fondo: 30, tazzine: 24, fruscio: 8, mot_tre: 4, mot_quattro: 4, mot_diesel: 4, mot_vespa: 4, mot_ape: 4, pedivella: 1, innesto: .26, pioggia: 16, gocce: 16, radio1: 8*4*60/118, radio2: 8*4*60/92}, B = {}, V = new Map(), BAR = [[-101.3, 24.9, -3.6], [57.5, 26.2, -43.4]].map(p => new THREE.Vector3(...p)), MAX = 12, fr = new THREE.Vector3(); let x = null, uscita = null, t = 0;
     const cala = (d, rif, max) => d >= max ? 0 : Math.pow(rif/Math.max(rif, d), 1.35)*(1 - (d/max)**2), aria = d => 700 + 11000*Math.exp(-d/16);      // volume e acuti (Hz) che restano alla distanza d
     const giri = v => v < 2.2 ? 850 + 420*v : v < 5 ? 640 + 330*v : v < 8.5 ? 500 + 215*v : 400 + 175*v;      // quattro marce
     const voce = a => a.voce_ ||= a.bus ? {n: 'mot_diesel', g: 1.5, k: .74, f: 1.35, ff: .80} : a.L > 4.2 ? {n: 'mot_diesel', g: 1.2, k: tra(.88, .96), f: 1.15, ff: .92} : a.L < 3.8 ? {n: 'mot_tre', g: .8, k: tra(1.02, 1.14), f: .85, ff: 1.08} : rnd() < .4 ? {n: 'mot_diesel', g: .95, k: tra(.98, 1.08), f: 1, ff: tra(.96, 1.04)} : {n: 'mot_quattro', g: .8, k: tra(.94, 1.06), f: 1, ff: tra(.96, 1.04)};
@@ -65353,6 +65386,7 @@ const vita = (() => {
         agg(a, q.n, a.pos, .055*q.g*(.6 + .06*v + .45*a.carico), 3, 42, giri(v)/1500*q.k, 1500 + 260*v + 1600*a.carico);
         if (v > .6) agg(a.suonoG ||= {}, 'fruscio', a.pos, .12*q.f*Math.pow(v/8, 1.9)*(1 + .7*bagnato.value), 3, 55, (.72 + .034*v)*q.ff, 500 + 420*v + 3000*bagnato.value);
         if (a.radio) agg(a.suono ||= {}, a.radio, a.pos, .06, 3, 30); }
+      for (const l of [LUPINI, GELATI]) { const u = l && l.fuga; if (u && u.mot) { const ve = l === LUPINI, k = u.carico || 0; agg(u, ve ? 'mot_vespa' : 'mot_ape', l.G.position, (ve ? .32 : .36)*(.50 + .45*k + .05*u.v)*(u.cambio > 0 ? .55 : 1), 3.5, 75, u.rpm/3000, 1700 + 2400*k + 350*u.v); if (u.v > .6) agg(u.gomme ||= {}, 'fruscio', l.G.position, .06*Math.pow(u.v/8, 1.9)*(1 + .7*bagnato.value), 3, 45, .85 + .034*u.v, 500 + 420*u.v + 3000*bagnato.value); } }
       return L.sort((a, b) => b.g - a.g).slice(0, MAX);
     }
     function accendi(o) {
