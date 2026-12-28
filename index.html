@@ -96,7 +96,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
   <h3>Veicoli dei venditori</h3>
   <ul><li>Ape: <a href="https://sketchfab.com/3d-models/ape-car-piaggio-threewheel-game-ready-8727ae5094694183adf2f04ee1a67685" target="_blank" rel="noopener">Ape Car Piaggio</a> di arca_done, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificata in gelateria</li>
   <li>Scuolabus: <a href="https://sketchfab.com/3d-models/iveco-daily-2nd-gen-3f7d73f4cddf40ef8c00d2d35513baa7" target="_blank" rel="noopener">Iveco Daily 2nd gen</a> di Randonavt, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificato</li>
-  <li>Suoni d'ambiente: registrazioni di <a href="https://bigsoundbank.com/" target="_blank" rel="noopener">BigSoundBank</a>, Joseph Sardin (CC0); musiche dell'autoradio originali</li>
+  <li>Suoni d'ambiente, tazzine e gomme delle auto: registrazioni di <a href="https://bigsoundbank.com/" target="_blank" rel="noopener">BigSoundBank</a>, Joseph Sardin (CC0); motori, pioggia e musiche dell'autoradio originali</li>
   <li>Persone: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, &copy; 2020 Microsoft, <a href="modello/persone_LICENZA.txt" target="_blank" rel="noopener">licenza MIT</a>, modificate</li>
   <li>Vespa: <a href="https://sketchfab.com/3d-models/1970-vespa-scooter-non-printable-bf97a3f919ed4228b3e76fd61f071e01" target="_blank" rel="noopener">1970 Vespa Scooter</a> di Kristian LaGrange, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificata</li></ul>
   <h3>Piante</h3>
@@ -62651,7 +62651,7 @@ return { SMAAPass };
 })();
 
 
-const REVISIONE = 40;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 41;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
 const MODELLO_PESO = 196100000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
@@ -63101,6 +63101,7 @@ function coloreSole(altG, out) {
 }
 const orizzonte = new THREE.Color(0xc8d6e2);
 let ora = 10.5, notte = 0, giorno = 1;
+const meteo = {pioggia: 0}, bagnato = {value: 0};      // intensita' della pioggia e acqua a terra (0..1)
 const LUNA_FORZA = 1.7;      // intensita' a luna piena e alta
 
 // campiona il colore del cielo all'orizzonte (lineare) per nebbia e luce emisferica
@@ -65032,31 +65033,37 @@ const vita = (() => {
   // richiamo del gelataio: i browser permettono l'audio solo dopo un tocco o un tasto; il volume cala con la distanza
   let audio = null, suoni = true;
   for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, () => { if (audio) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; audio = {ctx: new C(), buf: null}; fetch(rev('modello/richiamo.mp3')).then(r => r.arrayBuffer()).then(b => audio.ctx.decodeAudioData(b)).then(b => { audio.buf = b; }).catch(q => console.warn('richiamo non caricato', q)); ambiente.carica(audio.ctx); }, {passive: true});
-  // suoni d'ambiente (Cris, 28/12/2026): brusio dove la gente si ferma, tazzine ai bar, motori e autoradio delle auto. File nostri (tools/prepara_suoni.py). Il volume segue la distanza
-  // dalla sorgente e la direzione; suonano solo le piu' forti. Quali auto hanno la radio accesa e' scelto dal programma.
+  // suoni d'ambiente (Cris, 28/12/2026): un'aria di paese generica di fondo, tazzine ai bar, auto e autoradio, pioggia. File nostri (tools/prepara_suoni.py e prepara_suoni_ambiente.py).
+  // Ogni auto ha due voci: il motore, che segue i giri (tre cilindri, quattro, diesel, bus; ogni esemplare un po' diverso), e il fruscio delle gomme, che cresce col quadrato circa della velocita'
+  // e si fa piu' chiaro. Con la distanza calano volume e acuti. Quali auto hanno la radio accesa e' scelto dal programma.
   const ambiente = (() => {
-    const NOMI = ['brusio1', 'brusio2', 'tazzine', 'motore', 'radio1', 'radio2'], B = {}, V = new Map(), BAR = [[-101.3, 24.9, -3.6], [57.5, 26.2, -43.4]].map(p => new THREE.Vector3(...p)), MAX = 9, fr = new THREE.Vector3(); let x = null, uscita = null, t = 0;
-    const cala = (d, rif, max) => d >= max ? 0 : rif/Math.max(rif, d)*(1 - (d/max)**2);      // meta' volume a distanza doppia, zero al limite
+    const PER = {fondo: 30, tazzine: 24, fruscio: 8, mot_tre: 4, mot_quattro: 4, mot_diesel: 4, pioggia: 16, gocce: 16, radio1: 8*4*60/118, radio2: 8*4*60/92}, B = {}, V = new Map(), BAR = [[-101.3, 24.9, -3.6], [57.5, 26.2, -43.4]].map(p => new THREE.Vector3(...p)), MAX = 12, fr = new THREE.Vector3(); let x = null, uscita = null, t = 0;
+    const cala = (d, rif, max) => d >= max ? 0 : Math.pow(rif/Math.max(rif, d), 1.35)*(1 - (d/max)**2), aria = d => 700 + 11000*Math.exp(-d/16);      // volume e acuti (Hz) che restano alla distanza d
+    const giri = v => v < 2.2 ? 850 + 420*v : v < 5 ? 640 + 330*v : v < 8.5 ? 500 + 215*v : 400 + 175*v;      // quattro marce
+    const voce = a => a.voce_ ||= a.bus ? {n: 'mot_diesel', g: 1.5, k: .74, f: 1.35, ff: .80} : a.L > 4.2 ? {n: 'mot_diesel', g: 1.2, k: tra(.88, .96), f: 1.15, ff: .92} : a.L < 3.8 ? {n: 'mot_tre', g: .8, k: tra(1.02, 1.14), f: .85, ff: 1.08} : rnd() < .4 ? {n: 'mot_diesel', g: .95, k: tra(.98, 1.08), f: 1, ff: tra(.96, 1.04)} : {n: 'mot_quattro', g: .8, k: tra(.94, 1.06), f: 1, ff: tra(.96, 1.04)};
     function sorgenti() {
-      const L = [], c = camera.position, agg = (k, nome, p, vol, rif, max, vel = 1) => { const g = vol*cala(p.distanceTo(c), rif, max); if (g > .004) L.push({k, nome, p, g, vel}); }, fila = (k, o, n) => { if (o && o.coda.length > 1) agg(k, n, o.v.pos, .05 + .013*Math.min(4, o.coda.length), 3, 32); };
-      GRUPPI.forEach(g => { if (g.stato === 'parla') { g.suono ||= {n: rnd() < .5 ? 'brusio1' : 'brusio2'}; agg(g.suono, g.suono.n, g.b.pos, .06 + .015*g.L.length, 3, 42); } });
-      fila('lupini', LUPINI, 'brusio2'); fila('gelati', GELATI, 'brusio1');
-      if (ora >= 6.5 && ora < 23.5) BAR.forEach((p, i) => { const pieno = ora < 11 || (ora > 17 && ora < 22) ? 1 : .7; agg('bar' + i, 'tazzine', p, .55*pieno, 4, 34); agg('gente' + i, i ? 'brusio1' : 'brusio2', p, .07*pieno, 4, 34); });
-      for (const a of AUTO) if (a.vivo && !(a.tPark > 0)) { a.radio ??= a.bus || rnd() > .4 ? '' : rnd() < .5 ? 'radio1' : 'radio2'; agg(a, 'motore', a.pos, (a.bus ? .34 : .24)*(.45 + .55*Math.min(1, a.v/8)), 4, 75, (a.bus ? .62 : .8) + .05*a.v); if (a.radio) agg(a.suono ||= {}, a.radio, a.pos, .075, 4, 38); }
+      const L = [], c = camera.position, agg = (k, nome, p, vol, rif, max, vel = 1, taglio = 12000) => { const d = p.distanceTo(c), g = vol*cala(d, rif, max); if (g > .003) L.push({k, nome, p, g, vel, taglio: Math.min(taglio, aria(d))}); }, piove = meteo.pioggia;
+      const alto = Math.max(0, c.y - quota(c.x, c.z)); L.push({k: 'fondo', nome: 'fondo', p: null, g: (.085 - .035*notte)/(1 + alto/60)*(1 - .5*piove), vel: 1, taglio: notte > .5 ? 1500 : 5000});
+      if (piove > .02) { L.push({k: 'pioggia', nome: 'pioggia', p: null, g: .20*Math.pow(piove, .8), vel: 1, taglio: 2500 + 6500*piove}); L.push({k: 'gocce', nome: 'gocce', p: null, g: .07*piove/(1 + alto/12), vel: 1, taglio: 6000}); }
+      if (ora >= 6.5 && ora < 23.5) BAR.forEach((p, i) => agg('bar' + i, 'tazzine', p, .55*(ora < 11 || (ora > 17 && ora < 22) ? 1 : .7), 4, 34));
+      for (const a of AUTO) if (a.vivo && !(a.tPark > 0)) { const q = voce(a), v = a.v, sale = v > (a.vSuono ?? v) + .02; a.vSuono = v; a.carico = lerp(a.carico || 0, sale ? 1 : 0, .3); a.radio ??= a.bus || rnd() > .4 ? '' : rnd() < .5 ? 'radio1' : 'radio2';
+        agg(a, q.n, a.pos, .055*q.g*(.6 + .06*v + .45*a.carico), 3, 42, giri(v)/1500*q.k, 1500 + 260*v + 1600*a.carico);
+        if (v > .6) agg(a.suonoG ||= {}, 'fruscio', a.pos, .12*q.f*Math.pow(v/8, 1.9)*(1 + .7*bagnato.value), 3, 55, (.72 + .034*v)*q.ff, 500 + 420*v + 3000*bagnato.value);
+        if (a.radio) agg(a.suono ||= {}, a.radio, a.pos, .06, 3, 30); }
       return L.sort((a, b) => b.g - a.g).slice(0, MAX);
     }
     function accendi(o) {
-      const f = B[o.nome], s = x.createBufferSource(), g = x.createGain(), q = x.createStereoPanner ? x.createStereoPanner() : null; s.buffer = f; s.loop = true; s.loopStart = .1; s.loopEnd = f.duration < 1 ? f.duration : .1 + f.periodo; g.gain.value = 0;
-      s.connect(g); if (q) { g.connect(q); q.connect(uscita); } else g.connect(uscita); s.start(0, .1 + rnd()*f.periodo*.95); return {s, g, q, nome: o.nome, fine: 0};
+      const f = B[o.nome], s = x.createBufferSource(), g = x.createGain(), b = x.createBiquadFilter(), q = x.createStereoPanner ? x.createStereoPanner() : null; s.buffer = f; s.loop = true; s.loopStart = .1; s.loopEnd = .1 + f.periodo; g.gain.value = 0; b.type = 'lowpass'; b.Q.value = .3; b.frequency.value = o.taglio; s.playbackRate.value = o.vel;
+      s.connect(b); b.connect(g); if (q) { g.connect(q); q.connect(uscita); } else g.connect(uscita); s.start(0, .1 + rnd()*f.periodo*.95); return {s, g, b, q, nome: o.nome, fine: 0};
     }
-    return {V, sorgenti, get livelli() { return [...V.values()].map(v => [v.nome, v.g.gain.value]); },
-      carica(c) { x = c; uscita = c.createDynamicsCompressor ? c.createDynamicsCompressor() : c.createGain(); uscita.connect(c.destination); const P = {brusio1: 28, brusio2: 28, tazzine: 24, motore: 8, radio1: 8*4*60/118, radio2: 8*4*60/92};
-        NOMI.forEach(n => fetch(rev(`modello/suoni/${n}.mp3`)).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => c.decodeAudioData(b)).then(b => { b.periodo = P[n]; B[n] = b; }).catch(e => console.warn('suono non caricato', n, e))); },
+    return {V, sorgenti, giri, voce, B, get livelli() { return [...V.values()].map(v => [v.nome, v.g.gain.value]); },
+      carica(c) { x = c; uscita = c.createDynamicsCompressor ? c.createDynamicsCompressor() : c.createGain(); uscita.connect(c.destination);
+        for (const n in PER) fetch(rev(`modello/suoni/${n}.mp3`)).then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => c.decodeAudioData(b)).then(b => { b.periodo = PER[n]; B[n] = b; }).catch(e => console.warn('suono non caricato', n, e)); },
       aggiorna(dt) {
         if (!x || (t += dt) < .1) return; t = 0; const L = suoni && attiva && !document.hidden ? sorgenti() : [], qui = x.currentTime, vive = new Set(); camera.getWorldDirection(fr); const h = Math.hypot(fr.x, fr.z) || 1;
-        for (const o of L) { if (!B[o.nome]) continue; let v = V.get(o.k); if (!v) V.set(o.k, v = accendi(o)); vive.add(o.k); v.fine = 0; v.g.gain.setTargetAtTime(o.g, qui, .15); v.s.playbackRate.setTargetAtTime(o.vel, qui, .25);
-          if (v.q) { const dx = o.p.x - camera.position.x, dz = o.p.z - camera.position.z, d = Math.hypot(dx, dz) || 1; v.q.pan.setTargetAtTime(.75*Math.min(1, d/3)*(dz*fr.x - dx*fr.z)/(d*h), qui, .1); } }
-        for (const [k, v] of V) if (!vive.has(k)) { if (!v.fine) { v.fine = qui + 1; v.g.gain.setTargetAtTime(0, qui, .2); } else if (qui > v.fine) { v.s.stop(); v.s.disconnect(); v.g.disconnect(); v.q?.disconnect(); V.delete(k); } }
+        for (const o of L) { if (!B[o.nome]) continue; let v = V.get(o.k); if (!v) V.set(o.k, v = accendi(o)); vive.add(o.k); v.fine = 0; v.g.gain.setTargetAtTime(o.g, qui, o.p ? .15 : .8); v.s.playbackRate.setTargetAtTime(o.vel, qui, .18); v.b.frequency.setTargetAtTime(o.taglio, qui, .2);
+          if (v.q && o.p) { const dx = o.p.x - camera.position.x, dz = o.p.z - camera.position.z, d = Math.hypot(dx, dz) || 1; v.q.pan.setTargetAtTime(.75*Math.min(1, d/3)*(dz*fr.x - dx*fr.z)/(d*h), qui, .1); } }
+        for (const [k, v] of V) if (!vive.has(k)) { if (!v.fine) { v.fine = qui + 1; v.g.gain.setTargetAtTime(0, qui, .2); } else if (qui > v.fine) { v.s.stop(); v.s.disconnect(); v.b.disconnect(); v.g.disconnect(); v.q?.disconnect(); V.delete(k); } }
       }};
   })();
   function richiamo(pos) {
