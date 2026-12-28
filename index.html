@@ -62652,7 +62652,7 @@ return { SMAAPass };
 })();
 
 
-const REVISIONE = 42;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 43;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
 const MODELLO_PESO = 196100000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
@@ -64695,7 +64695,7 @@ const vita = (() => {
   function suA(a, s, out) { const i = su(a.per, s, out); if (a.sp) { const k = latSosta(a.sp, s); if (k > 0) { const n0 = norm(a.per, i), n1 = norm(a.per, i + 1), t = sat((s - a.per.s[i])/Math.max(1e-6, a.per.s[i + 1] - a.per.s[i])); out.x += lerp(n0[0], n1[0], t)*a.sp.lat*k; out.z += lerp(n0[1], n1[1], t)*a.sp.lat*k; out.y += a.sp.dz*k; } } return i; }
   const inVista = (p, dMax) => p.distanceTo(camera.position) < dMax && (sfera.set(v2.copy(p).setY(p.y + 1), 2.6), frus.intersectsSphere(sfera));
   const attivita = () => ora < 5.5 ? .08 : ora < 7 ? .35 : ora < 8.5 ? .7 : ora < 20 ? 1 : ora < 22 ? .5 : .2;
-  const piove = () => meteo.pioggia > .10, max = () => piove() ? (qualita === 'alta' ? {auto: 3, ped: 3, soste: 2, gruppi: 0, clienti: 2} : {auto: 2, ped: 2, soste: 1, gruppi: 0, clienti: 1}) : qualita === 'alta' ? {auto: 3, ped: 5, soste: 3, gruppi: 7, clienti: 3} : {auto: 2, ped: 3, soste: 2, gruppi: 5, clienti: 2};      // con la pioggia meno gente e nessuno seduto alle panchine
+  const piove = () => meteo.pioggia > .10, max = () => piove() ? (qualita === 'alta' ? {auto: 3, ped: 3, soste: 2, gruppi: 0, clienti: 2} : {auto: 2, ped: 2, soste: 1, gruppi: 0, clienti: 1}) : qualita === 'alta' ? {auto: 3, ped: 5, soste: 3, gruppi: 8, clienti: 3} : {auto: 2, ped: 3, soste: 2, gruppi: 5, clienti: 2};      // con la pioggia meno gente e nessuno seduto alle panchine
   const aPiedi = () => !volo;
 
   function parteAuto(frazione) {
@@ -64796,7 +64796,8 @@ const vita = (() => {
   // --- gruppetti alle panchine: arrivano a piedi, si siedono o restano in piedi, parlano a turno, poi se ne vanno
   const PANCHE = [], NEGOZI = [], soste = [], GRUPPI = [], CLIENTI = []; let tGru = 20, tCli = 8, soste_fatte = 0;
   const angolo = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2*Math.PI; while (d < -Math.PI) d += 2*Math.PI; return d; };
-  const liberi = f => PED.filter(p => !p.vivo && !p.bimbo && (!f || f(p)));
+  const gemello = p => p.vero && PED.some(q => q !== p && q.vivo && q.vero === p.vero);      // la stessa figura non gira due volte per la piazza
+  const liberi = f => PED.filter(p => !p.vivo && !p.bimbo && !p.genitore && !gemello(p) && (!f || f(p)));
   function gira(p, yaw, dt) { p.gr.rotation.y += angolo(p.gr.rotation.y, yaw)*(1 - Math.exp(-dt*5)); p.dir.set(Math.sin(p.gr.rotation.y), 0, Math.cos(p.gr.rotation.y)); }
   // vicino all'Ape i clienti appoggiano i piedi sui gradini veri, un'alzata alla volta
   function suiGradini(p, dt) {
@@ -64811,11 +64812,11 @@ const vita = (() => {
     const vmax = tra(1.0, 1.25); let capo = null;
     L.forEach((p, k) => { Object.assign(p, {ruolo, vivo: true, per, verso, s, v: verso > 0 ? vmax : 0, vmax, fase: rnd()*6, seme: p.seme ?? rnd()*9, eta: p.eta || rnd()*20, lat: L.length === 1 ? .15 : k === 0 ? .36 : k === 1 ? -.36 : 0, latA: 0, coda: k === 2 ? .95 : 0, sosta: null, attesa: 0, capo, dietro: 0, blocco: 0, fermo: false, arrivo: null, ritorno: null}); capo ||= p; p.gr.visible = true; });
   }
-  function nuovoGruppo(subito, banco, ospitale) {
-    const L = banco ? [banco] : PANCHE.filter(b => !b.g); if (!L.length) return false;
+  function nuovoGruppo(subito, banco, ospitale, scelti) {
+    const L = banco ? [banco] : PANCHE.filter(b => !b.g && !(GIOCHI.some(G => G.banco === b) && tempoDaGiochi())); if (!L.length) return false;
     const b = L[Math.floor(rnd()*L.length)], per = b.vie[Math.floor(rnd()*b.vie.length)]; if (!subito) { su(per, 0, v1); if (inVista(v1, 75)) return false; }
-    const forma = (ospitale ? [[2, 0], [1, 1], [0, 2]] : [[2, 0], [2, 0], [2, 1], [2, 1], [1, 2], [2, 2], [2, 2], [0, 3], [0, 4]])[Math.floor(rnd()*(ospitale ? 3 : 9))], se = liberi(p => p.siede).sort(() => rnd() - .5).slice(0, forma[0]), pi = liberi(p => !se.includes(p)).sort(() => rnd() - .5).slice(0, forma[1]);
-    if (se.length < forma[0] || pi.length < forma[1]) return false;
+    const forma = (ospitale ? [[2, 0], [1, 1], [0, 2]] : [[2, 0], [2, 0], [2, 1], [2, 1], [1, 2], [2, 2], [2, 2], [0, 3], [0, 4]])[Math.floor(rnd()*(ospitale ? 3 : 9))], se = scelti ? scelti.se : liberi(p => p.siede).sort(() => rnd() - .5).slice(0, forma[0]), pi = scelti ? scelti.pi : liberi(p => !se.includes(p)).sort(() => rnd() - .5).slice(0, forma[1]);
+    if (!scelti && (se.length < forma[0] || pi.length < forma[1])) return false;
     const g = {b, L: [...se, ...pi], stato: 'arriva', t: 0, chi: 0, tTurno: 0}, [x, y, z, fx, fy, hs, zq] = b.p, F = [fx, -fy], E = [-F[1], F[0]], X = x, Z = -y, yF = Math.atan2(F[0], F[1]); b.g = g;
     se.forEach((p, i) => { const e = (se.length > 1 ? (i ? .40 : -.40) : (rnd() < .5 ? -.35 : .35)); p.posto = {x: X + E[0]*e - F[0]*.03, y: z, z: Z + E[1]*e - F[1]*.03, ax: X + E[0]*e + F[0]*.52, az: Z + E[1]*e + F[1]*.52, yaw: yF, sed: hs + .105}; });
     const c = [X + F[0]*1.30, Z + F[1]*1.30];
@@ -64836,7 +64837,9 @@ const vita = (() => {
       if (ok) { g.stato = 'parla'; g.t = tra(150, 330); } return false; }
     if (g.stato === 'parla') { if (piove() && !g.scappa) { g.scappa = true; g.t = Math.min(g.t, tra(1, 10)); } g.t -= dt; if ((g.tTurno -= dt) <= 0) { g.chi = (g.chi + 1 + Math.floor(rnd()*(g.L.length - 1))) % g.L.length; g.tTurno = tra(3.5, 8); g.verso_ = Math.floor(rnd()*9); }
       const lon = g.b.pos.distanceToSquared(camera.position) > 90*90;
-      g.L.forEach((p, i) => { if (lon) { p.eta += dt; return; } const altri = g.L.filter(q => q !== p), q = i === g.chi ? altri[(g.verso_ || 0) % altri.length] : g.L[g.chi]; siedi(p, dt, i === g.chi && g.tTurno > .7, angolo(p.gr.rotation.y, Math.atan2(q.pos.x - p.pos.x, q.pos.z - p.pos.z))); });
+      g.L.forEach((p, i) => { if (p.corsa) return; if (lon) { p.eta += dt; return; }
+        if (g.gioco) { p.tGu = (p.tGu ?? tra(2, 9)) - dt; if (p.tGu < -2.6) p.tGu = tra(5, 13); if (p.tGu < 0 && !(i === g.chi && g.tTurno > .7)) { const K = g.gioco.L, q = K[Math.floor(p.seme) % K.length]; return siedi(p, dt, false, angolo(p.gr.rotation.y, Math.atan2(q.pos.x - p.pos.x, q.pos.z - p.pos.z))); } }      // ogni tanto un'occhiata ai bimbi
+        const altri = g.L.filter(q => q !== p), q = i === g.chi ? altri[(g.verso_ || 0) % altri.length] : g.L[g.chi]; siedi(p, dt, i === g.chi && g.tTurno > .7, angolo(p.gr.rotation.y, Math.atan2(q.pos.x - p.pos.x, q.pos.z - p.pos.z))); });
       if (g.t <= 0 && !g.ospite) { g.stato = 'si alza'; g.t = 1.5; } return false; }
     if (g.stato === 'si alza') { g.t -= dt; for (const p of g.L) { const o = p.posto; p.eta += dt; if (o.sed) { const k = 1 - Math.exp(-dt*3); p.pos.x += (o.ax - p.pos.x)*k; p.pos.z += (o.az - p.pos.z)*k; } posaFerma(p, dt, 0, false, 0); }
       if (g.t <= 0) { g.stato = 'si avvia'; g.per = g.b.vie[Math.floor(rnd()*g.b.vie.length)]; for (const p of g.L) { p.giunto = 0; p.v = 0; } } return false; }
@@ -64881,7 +64884,7 @@ const vita = (() => {
   const AUTISTI = [], latoAuto = (a, lx, lz) => [a.pos.x + a.dir.z*lx + a.dir.x*lz, a.pos.y, a.pos.z - a.dir.x*lx + a.dir.z*lz];      // lx a sinistra, lz avanti
   function scendeAutista(a) {
     const o = a.sp.o; if (!o.lato) return false; const pp = liberi(p => p.siede); if (!pp.length) return false;
-    const L = o.mete.filter(m => piove() && m.tipo !== 'negozio' ? false : m.tipo === 'negozio' ? !NEGOZI[m.k].occ && attivita() > .6 : (() => { const b = PANCHE[m.k]; return b.g ? b.g.stato === 'parla' && b.g.L.length === 2 && !b.g.ospite : GRUPPI.length <= max().gruppi && !inVista(b.pos, 90); })()); if (!L.length) return false;
+    const L = o.mete.filter(m => piove() && m.tipo !== 'negozio' ? false : m.tipo === 'negozio' ? !NEGOZI[m.k].occ && attivita() > .6 : (() => { const b = PANCHE[m.k]; return b.g ? b.g.stato === 'parla' && !b.g.gioco && b.g.L.length === 2 && !b.g.ospite : GRUPPI.length <= max().gruppi && !inVista(b.pos, 90); })()); if (!L.length) return false;
     const T = [...new Set(L.map(m => m.tipo))], t = T[Math.floor(rnd()*T.length)], M = L.filter(m => m.tipo === t), m = M[Math.floor(rnd()*M.length)], p = pp[Math.floor(rnd()*pp.length)];
     const u = {p, a, m, per: m.per, stato: 'aspetta', t: 0};
     if (t === 'panca') { const b = PANCHE[m.k]; if (!b.g && !nuovoGruppo(true, b, true)) return false; if (p.vivo) return false; u.g = b.g; u.g.ospite = u; }
@@ -65069,6 +65072,140 @@ const vita = (() => {
     if (l.stato !== 'saluta') { porta(p, 0, l.mani[0], mP); porta(p, 1, l.mani[1], l.stato === 'porge' ? 1.1 : .9); }
     if (l.inHand) { l.inc = lerp(l.inc || 0, inc, Math.min(1, dt*9)); l.paletta.rotation.set(mP + l.inc, 0, 0); } if (l.sac && l.sac.parent) l.sac.rotation.x = l.stato === 'porge' ? 1.1 : .9;
   }
+  // --- bimbi in piazza (Cris, 28/12/2026): fra le due file di aranci due gruppetti giocano a palla, due bimbi girano in bici con le rotelle e si fermano un poco davanti
+  // ai genitori, uno va sul monopattino a spinta. Ogni tanto cade, si siede e piange: la mamma corre da lui, lo consola e lo rimette sul monopattino.
+  // Percorsi SCELTI nello spazio libero misurato sul modello (est, nord); i genitori stanno alle panchine vere.
+  const GIOCHI = [], TINTE_B = {rosso: 0xc22a26, blu: 0x2458a8, verde: 0x3c8f4a, giallo: 0xe2b32c, nero: 0x18181a, grigio: 0x9a9da0};
+  const ANELLO_BICI = [[-7.2, 8.0], [-5.2, 12.6], [.5, 15.2], [6.4, 13.8], [9.4, 9.0], [8.6, 3.2], [4.0, .2], [-1.6, .6], [-5.6, 3.8]], ANELLO_MONO = [[-4.0, -4.8], [-.4, -3.4], [4.6, -3.7], [6.9, -6.2], [4.2, -9.4], [-.8, -10.0], [-3.4, -8.0]];
+  let tBimbi = 6; const MATB = {}, mb = (n, r = .45, m = .1) => MATB[n] ||= new THREE.MeshStandardMaterial({color: TINTE_B[n], roughness: r, metalness: m});
+  function canna(g, a, b, r, mat, K = 10) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), K), mat); m.position.copy(A).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); m.castShadow = true; g.add(m); return m; }
+  function ruotaB(g, r, x, y, z, w, mat, raggi) { const o = new THREE.Group(), t = new THREE.Mesh(new THREE.TorusGeometry(r - w, w, 8, 24).rotateY(Math.PI/2), mb('nero', .9, 0)), k = new THREE.Mesh(new THREE.CylinderGeometry(raggi ? .016 : r - w, raggi ? .016 : r - w, raggi ? .05 : w, 12).rotateZ(Math.PI/2), mat); o.add(t, k); t.castShadow = true;
+    if (raggi) { const c = new THREE.Mesh(new THREE.TorusGeometry(r - w*2.1, .006, 6, 24).rotateY(Math.PI/2), mb('grigio', .3, .8)); o.add(c); for (let i = 0; i < 5; i++) { const a = i*Math.PI/5, d = r - w*2; canna(o, [0, -Math.cos(a)*d, -Math.sin(a)*d], [0, Math.cos(a)*d, Math.sin(a)*d], .0022, mb('grigio', .3, .8), 5); } } o.position.set(x, y, z); g.add(o); return o; }
+  // bici da bimbo da 14 pollici: telaio basso, carter, parafanghi, rotelle ai lati della ruota dietro
+  function creaBici(tinta) {
+    const g = new THREE.Group(), c = mb(tinta, .3, .2), n = mb('nero', .7, 0), h = mb('grigio', .3, .8), r = .18, zp = -.30, za = .34; const R = {dietro: ruotaB(g, r, 0, r, zp, .021, h, true)}, st = new THREE.Group(); st.position.set(0, .44, .24); st.rotation.x = -.28; g.add(st); const sterzo = new THREE.Group(); st.add(sterzo);
+    canna(g, [0, .43, .235], [0, .20, -.02], .017, c); canna(g, [0, .37, .22], [0, .33, -.10], .013, c); canna(g, [0, .20, -.02], [0, .47, -.14], .016, c); for (const s of [-1, 1]) { canna(g, [s*.035, .19, -.02], [s*.035, r, zp], .008, c); canna(g, [s*.03, .39, -.115], [s*.035, r, zp], .008, c); }
+    const se = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), n); se.scale.set(.075, .026, .115); se.position.set(0, .50, -.155); se.castShadow = true; g.add(se); const ca = new THREE.Mesh(new THREE.BoxGeometry(.014, .055, .30), c); ca.position.set(-.052, .195, -.155); g.add(ca);
+    for (const z of [zp]) { const f = new THREE.Mesh(new THREE.TorusGeometry(r + .018, .016, 6, 20, 2.3).rotateY(Math.PI/2), c); f.position.set(0, r, z); f.rotation.x = -.35; g.add(f); }
+    canna(sterzo, [0, -.03, 0], [0, .17, 0], .013, h); canna(sterzo, [-.17, .215, -.07], [-.05, .17, 0], .010, h); canna(sterzo, [.17, .215, -.07], [.05, .17, 0], .010, h); canna(sterzo, [-.05, .17, 0], [.05, .17, 0], .010, h); for (const s of [-1, 1]) { canna(sterzo, [s*.17, .215, -.07], [s*.235, .215, -.085], .015, mb('rosso', .7, 0)); canna(sterzo, [s*.034, -.03, 0], [s*.034, -.27, .02], .009, c); } canna(sterzo, [-.036, -.03, 0], [.036, -.03, 0], .012, c);
+    R.avanti = ruotaB(sterzo, r, 0, -.27, .02, .021, h, true); const pe = new THREE.Group(); pe.position.set(0, .20, -.02); g.add(pe); const ped = [-1, 1].map(s => { canna(pe, [s*.06, 0, 0], [s*.06, -s*.085, 0], .007, h); const q = new THREE.Mesh(new THREE.BoxGeometry(.07, .016, .055), n); q.position.set(s*.10, -s*.085, 0); pe.add(q); return q; }); canna(pe, [-.06, 0, 0], [.06, 0, 0], .009, h);
+    const rot = [-1, 1].map(s => { canna(g, [s*.04, r, zp], [s*.155, .085, zp - .01], .007, h); return ruotaB(g, .058, s*.17, .058, zp - .01, .014, mb('giallo', .6, 0), false); });
+    g.visible = false; g_.add(g); return {tipo: 'bici', g, R, sterzo, pe, ped, rot, giro: 0, st: 0};
+  }
+  // monopattino a spinta, senza motore: pedana bassa, due rotelle, piantone col manubrio a T
+  function creaMono(tinta) {
+    const g = new THREE.Group(), tutto = new THREE.Group(), c = mb(tinta, .35, .2), h = mb('grigio', .3, .8); g.add(tutto); const b = new THREE.Mesh(new THREE.BoxGeometry(.105, .018, .38), c); b.position.set(0, .075, -.05); b.castShadow = true; tutto.add(b); const gr = new THREE.Mesh(new THREE.BoxGeometry(.09, .004, .32), mb('nero', .95, 0)); gr.position.set(0, .086, -.05); tutto.add(gr); canna(tutto, [0, .078, .13], [0, .15, .235], .014, c);
+    const st = new THREE.Group(); st.position.set(0, .15, .24); st.rotation.x = -.13; tutto.add(st); const sterzo = new THREE.Group(); st.add(sterzo); canna(sterzo, [0, -.03, 0], [0, .60, 0], .013, h); canna(sterzo, [-.17, .60, 0], [.17, .60, 0], .010, h); for (const s of [-1, 1]) { canna(sterzo, [s*.10, .60, 0], [s*.18, .60, 0], .016, mb('nero', .9, 0)); canna(sterzo, [s*.022, -.02, 0], [s*.022, -.095, .012], .006, h); }
+    const R = {avanti: ruotaB(sterzo, .055, 0, -.095, .012, .013, mb('giallo', .6, 0), false), dietro: ruotaB(tutto, .055, 0, .055, -.27, .013, mb('giallo', .6, 0), false)}; g.visible = false; g_.add(g); return {tipo: 'mono', g, tutto, R, sterzo, giro: 0, st: 0, ciclo: 0};
+  }
+  function creaPalla(k) { const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); x.fillStyle = k ? '#f2c21c' : '#f4f2ea'; x.fillRect(0, 0, 256, 128); x.fillStyle = k ? '#c8301f' : '#1c1c20'; for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { x.beginPath(); x.ellipse((i + (j % 2)/2)*43 + 10, 24 + j*40, 11/Math.max(.45, Math.sin((24 + j*40)/128*Math.PI)), 11, 0, 0, 7); x.fill(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.SphereGeometry(.11, 24, 16), new THREE.MeshStandardMaterial({map: t, roughness: .5})); m.castShadow = true; m.visible = false; g_.add(m); return m; }
+  // arto generico: porta l'estremita' c (figlia di b, figlia di a) al punto w del mondo, col gomito o ginocchio verso il polo
+  function arto(p, a, b, c, w, px, py, pz, m) {
+    const o = p.os, L1 = o[b].position.length(), L2 = o[c].position.length(), pa = o[a].parent; pa.updateWorldMatrix(true, false); const d = pa.worldToLocal(V_.a.copy(w)).sub(o[a].position), D = Math.min(Math.max(d.length(), .12), (L1 + L2)*.997); d.normalize();
+    const ca = Math.max(-1, Math.min(1, (L1*L1 + D*D - L2*L2)/(2*L1*D))), polo = V_.b.set(px, py, pz); polo.addScaledVector(d, -polo.dot(d)).normalize(); const go = V_.c.copy(d).multiplyScalar(L1*ca).addScaledVector(polo, L1*Math.sqrt(1 - ca*ca)), av = d.multiplyScalar(D).sub(go).normalize();
+    o[a].quaternion.setFromUnitVectors(V_.d.copy(o[b].position).normalize(), go.normalize()); av.applyQuaternion(V_.q.copy(o[a].quaternion).invert()); o[b].quaternion.setFromUnitVectors(V_.d.copy(o[c].position).normalize(), av); o[b].updateWorldMatrix(true, false); o[b].getWorldQuaternion(V_.q).invert(); p.gr.getWorldQuaternion(V_.r); o[c].quaternion.copy(V_.q.multiply(V_.r).multiply(V_.s.setFromAxisAngle(V_.d.set(1, 0, 0), m)));
+  }
+  // ossa azzerate, bacino a quota y: base per chi sta sul mezzo
+  function dritto(p, y, z, sch, testa, giro) { const o = p.os; for (const b of o) b.rotation.set(0, 0, 0); const sc = p.h/1.755; o[0].position.set(0, y/sc, z/sc); o[1].rotation.set(sch, 0, 0); o[2].rotation.set(testa - sch*.7, giro || 0, 0); p.gr.updateMatrixWorld(true); }
+  function sulMezzo(p, dt) {      // il mezzo segue il bimbo, mani al manubrio e piedi al loro posto
+    const m = p.mezzo; if (!m) return; const vis = p.gr.visible && p.vivo; if (m.tipo === 'palla') return; m.g.visible = vis; if (!vis) return;
+    const yaw = p.gr.rotation.y, dy = angolo(m.yaw ?? yaw, yaw); m.yaw = yaw; m.st += (Math.max(-.55, Math.min(.55, dt && p.v > .1 ? dy/dt/p.v*.62 : 0)) - m.st)*Math.min(1, dt*5); m.g.position.copy(p.pos); m.g.rotation.set(0, yaw, 0); m.sterzo.rotation.y = m.st; const giri = p.v*dt; if (p.fuoriMezzo) return;
+    if (p.pos.distanceToSquared(camera.position) > 90*90) return; m.R.avanti.rotation.x += giri/(m.tipo === 'bici' ? .18 : .055); m.R.dietro.rotation.x += giri/(m.tipo === 'bici' ? .18 : .055); const w = V_.f, t = p.eta;
+    if (m.tipo === 'bici') { m.rot.forEach(r => { r.rotation.x += giri/.058; }); if (p.v > .05) m.pe.rotation.x += giri/.18*.62; m.ped.forEach(q => { q.rotation.x = -m.pe.rotation.x; }); const fermo = p.v < .06, sc = p.h/1.755; m.tP = (m.tP ?? 0) + ((fermo ? 1 : 0) - (m.tP ?? 0))*Math.min(1, dt*4);
+      dritto(p, .545 + .006*Math.sin(m.pe.rotation.x*2), -.145, .20 + .02*Math.sin(m.pe.rotation.x), .10 + (p.guardaSu ? -.22 : 0), p.guardaV || 0); m.g.updateMatrixWorld(true);
+      for (const s of [0, 1]) { const k = s ? 1 : -1; m.ped[s].getWorldPosition(w); w.y += .055; const a = m.g.localToWorld(V_.a.set(k*.15, .075, .02)); w.lerp(a, m.tP*(s ? 1 : 0)); arto(p, 7 + s, 9 + s, 11 + s, V_.p2.copy(w), k*.12, .25, 1, .05); m.sterzo.localToWorld(w.set(k*.205, .235, -.075)); arto(p, 3 + s, 5 + s, 13 + s, V_.p2.copy(w), k*.55, -1, -.35, -1.2); } }
+    else { const sp = m.spinge ? (m.ciclo = (m.ciclo + dt/1.05) % 1) : (m.ciclo += (0 - m.ciclo)*Math.min(1, dt*3)), f = sp; let zx = -.10, y = .135, x = -.045; if (m.spinge) { if (f < .42) { const u = f/.42; zx = .16 - .52*u; y = .075; x = -.115; } else { const u = (f - .42)/.58; zx = -.36 + .52*smooth(0, 1, u); y = .075 + .11*Math.sin(Math.PI*u); x = -.115; } }
+      const sc = p.h/1.755, A = (p.mis || MIS).a*sc, giu = m.spinge && f < .5 ? .055*Math.sin(Math.PI*f/.5) : 0; dritto(p, A + .055 - .03 - giu, -.05, .14 + giu*1.6, .02, p.guardaV || 0); m.g.updateMatrixWorld(true); arto(p, 8, 10, 12, m.g.localToWorld(V_.p2.set(.03, .148, .02)), .05, .1, 1, .02); arto(p, 7, 9, 11, m.g.localToWorld(V_.p2.set(x, y, zx)), -.05, .1, 1, m.spinge && f < .42 ? .35*f/.42 : .1); for (const s of [0, 1]) { const k = s ? 1 : -1; m.sterzo.localToWorld(V_.p2.set(k*.14, .625, -.01)); arto(p, 3 + s, 5 + s, 13 + s, V_.p2, k*.7, -1, -.3, -1.2); } }
+  }
+  // giro chiuso liscio per i punti dati, passo 25 cm
+  function anello(P) { const c = new THREE.CatmullRomCurve3(P.map(([x, n]) => new THREE.Vector3(x, 0, -n)), true, 'centripetal'), L = c.getLength(), n = Math.round(L/.25), Q = c.getSpacedPoints(n).slice(0, n); Q.forEach(q => { q.y = suoloCalpestabile(q.x, q.z, 23.5); }); return {Q, L, n, a(s, v) { const u = ((s % L) + L) % L/L*n, i = Math.floor(u) % n; return v.copy(Q[i]).lerp(Q[(i + 1) % n], u - Math.floor(u)); }}; }
+  const vicinoA = (an, x, n) => { let b = 0, m = 1e9; an.Q.forEach((q, i) => { const d = Math.hypot(q.x - x, q.z + n); if (d < m) { m = d; b = i; } }); return b/an.n*an.L; };
+  function creaGiochi() {
+    const G = GENTE ? GENTE.filter(q => /Child/.test(q.m) && q.ruolo !== 'ragazzo') : []; if (!G.length || GIOCHI.length) return; let k = 0; const usati = new Set(), bimbo = (h, f) => { const scelta = G.filter(q => !usati.has(q.m + q.mat.map.uuid) && (!f || q.m.startsWith(f))); const q = scelta[0] || G[k++ % G.length]; usati.add(q.m + q.mat.map.uuid); const p = creaVero({...q, h}); p.os[2].scale.setScalar(1.12); Object.assign(p, {bimbo: true, siede: false, ruolo: 'gioco', seme: rnd()*9, eta: rnd()*20}); PED.push(p); return p; };
+    V_.p2 ||= new THREE.Vector3(); const aB = anello(ANELLO_BICI), aM = anello(ANELLO_MONO);
+    { const p = bimbo(1.13, 'Male'), q = bimbo(1.10, 'Female'); p.mezzo = creaBici('blu'); q.mezzo = creaBici('rosso'); GIOCHI.push({tipo: 'bici', banco: PANCHE[8], L: [p, q], an: aB, sosta: vicinoA(aB, -7.2, 8.0), forma: [2, 1]}); }
+    { const p = bimbo(1.20, 'Male'); p.mezzo = creaMono('verde'); GIOCHI.push({tipo: 'mono', banco: PANCHE[12], L: [p], an: aM, sosta: vicinoA(aM, -4, -4.8), forma: [2, 1], mamma: true}); }
+    [[11, 13.0, 3.0, 2.0, 0], [2, 12.6, -6.4, 2.4, 1]].forEach(([b, x, n, r, t], j) => { const L = [bimbo(1.26 - j*.05), bimbo(1.18 + j*.09), bimbo(1.31 - j*.07)]; L.forEach((p, i) => { const a = i*2.094 + .5 + j; p.casa = [x + Math.cos(a)*r, n + Math.sin(a)*r]; }); GIOCHI.push({tipo: 'palla', banco: PANCHE[b], L, c: [x, n], r, palla: creaPalla(t), forma: j ? [2, 0] : [1, 1]}); });
+    const D_ = genteDi('d').filter(q => !GONNE.includes(q.m)), U_ = [...genteDi('u'), ...genteDi('ua')]; let d = 0, u = 0; GIOCHI.forEach(G => { G.adulti = Array.from({length: G.forma[0] + G.forma[1]}, (_, i) => { const p = creaVero(i === 0 || i === 2 ? D_[d++ % D_.length] : U_[u++*3 % U_.length]); p.genitore = true; PED.push(p); return p; }); });      // genitori fissi: una mamma per gruppo, sempre in grado di sedersi
+  }
+  const tempoDaGiochi = () => ora >= 9 && ora < 20.5 && !piove() && meteo.pioggia < .02 && bagnato.value < .55;
+  const aTerra = (p, x, z) => p.pos.set(x, suoloCalpestabile(x, z, p.pos.y || 23.5), z);
+  function iniziaGioco(G, subito) {
+    const b = G.banco; if (!b || b.g) return false; const T = G.adulti; if (T.some(p => p.vivo) || T.some(gemello) && (G.prove = (G.prove || 0) + 1) < 4) return false; const m = T[0], se = T.slice(0, G.forma[0]), pi = T.slice(G.forma[0]); if (!nuovoGruppo(subito, b, false, {se, pi})) return false;
+    G.prove = 0; const g = b.g; G.g = g; g.gioco = G; G.m = m; g.t = tra(260, 520); G.t = 0; G.cadute = 0; G.tCade = tra(35, 70); G.f = 'arriva';
+    G.L.forEach((p, i) => { Object.assign(p, {vivo: true, v: 0, vmax: g.L[0].vmax || 1.1, fermo: subito, giunto: 0, s: 0, capo: null, blocco: 0, attesa: 0, lat: i % 2 ? .3 : -.3, latA: 0, stg: '', fuoriMezzo: false}); p.gr.visible = true; p.gr.rotation.set(0, 0, 0); });
+    if (subito) avvia(G, true); else { const per = g.L[0].per; incammina([g.L[0], ...G.L], per, 1, 0, 'gruppo'); g.L.forEach((p, k) => { p.ruolo = 'gruppo'; if (k) p.capo = g.L[0]; }); G.L.forEach((p, i) => { p.ruolo = 'gioco'; p.capo = g.L[0]; p.coda = 1.5 + i*1.1; p.lat = i % 2 ? .3 : -.3; }); g.L[0].arrivo = () => { g.stato = 'prende posto'; for (const p of g.L) { p.fermo = true; p.giunto = 0; } avvia(G, false); }; for (const p of [...g.L, ...G.L]) muoviPed(p, 0); }
+    return true;
+  }
+  function avvia(G, subito) {      // dal gruppo che arriva al gioco
+    G.f = 'gioca'; G.L.forEach((p, i) => { p.fermo = true; p.capo = null; if (G.an) { if (subito) { p.sg = G.sosta + 4 + G.an.L*(i ? .55 : .1); G.an.a(p.sg, p.pos); G.an.a(p.sg + .4, v2); p.gr.rotation.y = Math.atan2(v2.x - p.pos.x, v2.z - p.pos.z); p.stg = 'gira'; } else { p.sg = G.sosta + 1 + i*1.6; p.stg = 'raggiunge'; } p.giri_ = 0; p.tSos = 0; } else { p.stg = 'gioca'; if (subito) { aTerra(p, p.casa[0], -p.casa[1]); p.gr.rotation.y = Math.atan2(G.c[0] - p.pos.x, -G.c[1] - p.pos.z); } } });
+    if (G.palla) { G.palla.visible = true; G.chi = 0; G.va = null; G.tCal = 1.2; }
+  }
+  // la strada davanti al bimbo e' libera? (persone, altri bimbi, visitatore)
+  function ostacolo(p, dist) { const d = p.dir, f = q => { const x = q.x - p.pos.x, z = q.z - p.pos.z, a = x*d.x + z*d.z; return a > .1 && a < dist && Math.abs(x*d.z - z*d.x) < .62; }; for (const q of PED) if (q !== p && q.vivo && f(q.pos)) return true; return aPiedi() && f(camera.position); }
+  function lungoAnello(G, p, vt, dt) { p.v += Math.max(-1.8*dt, Math.min(.9*dt, vt - p.v)); if (p.v < .02 && vt === 0) p.v = 0; p.sg += p.v*dt; G.an.a(p.sg, p.pos); G.an.a(p.sg + .55, v2); gira(p, Math.atan2(v2.x - p.pos.x, v2.z - p.pos.z), dt*1.4); }
+  const giratiA = (p, q) => Math.max(-1.1, Math.min(1.1, angolo(p.gr.rotation.y, Math.atan2(q.x - p.pos.x, q.z - p.pos.z))));
+  function muoviSuMezzo(G, p, dt) {
+    p.eta += dt; const m = p.mezzo, L = G.an.L; p.guardaV = (p.guardaV || 0) + ((p.v < .1 ? giratiA(p, G.m.pos) : .12*Math.sin(p.eta*.5)) - (p.guardaV || 0))*Math.min(1, dt*3);
+    if (p.stg === 'raggiunge') { G.an.a(p.sg, v1); const dx = v1.x - p.pos.x, dz = v1.z - p.pos.z, d = Math.hypot(dx, dz); if (d < .25) { p.stg = 'gira'; return; } p.v += (Math.min(1.1, .3 + d) - p.v)*Math.min(1, dt*2); gira(p, Math.atan2(dx, dz), dt); aTerra(p, p.pos.x + dx/d*p.v*dt, p.pos.z + dz/d*p.v*dt); m.spinge = true; return; }
+    if (p.stg === 'gira') { let vt = m.tipo === 'bici' ? 1.45 + .25*Math.sin(p.eta*.21 + p.seme) : (m.spinge ? 1.9 : 1.35); if (m.tipo === 'mono' && (m.tS = (m.tS ?? 3) - dt) <= 0) { m.spinge = !m.spinge; m.tS = m.spinge ? tra(3.2, 5.5) : tra(1.6, 3); }
+      const man = ((G.sosta - p.sg) % L + L) % L; if (p.vuoleSosta && man < 6) { vt = Math.min(vt, Math.sqrt(2*.8*Math.max(0, man - .05))); if (man < .12 || man > 5.9 && p.v < .1) { vt = 0; p.v = 0; p.stg = 'sosta'; p.tSos = tra(6, 14); p.vuoleSosta = false; return; } }
+      if (ostacolo(p, 1.0 + p.v*.9)) vt = 0; const prima = p.sg; lungoAnello(G, p, vt, dt); if (Math.floor((p.sg - G.sosta - 8)/L) > Math.floor((prima - G.sosta - 8)/L) && (++p.giri_ % 2 === 0 || rnd() < .35)) p.vuoleSosta = !G.L.some(q => q !== p && (q.stg === 'sosta' || q.vuoleSosta)); if (vt === 0 || p.v < .15) m.spinge = false; else if (p.v < .8) m.spinge = true;
+      if (m.tipo === 'mono' && p.v > 1.2 && G.g.stato === 'parla' && (G.tCade -= dt) <= 0) cade(G, p); return; }
+    if (p.stg === 'sosta') { p.v = 0; m.spinge = false; p.guardaSu = true; if ((p.tSos -= dt) <= 0) { p.guardaSu = false; p.stg = 'gira'; p.sg += .2; } return; }
+    if (p.fuoriMezzo) caduta(G, p, dt);
+  }
+  function cade(G, p) { G.cadute++; p.stg = 'cade'; p.fuoriMezzo = true; p.tc = 0; p.vc = p.v; p.mezzo.spinge = false; G.tCade = tra(80, 170); p.yc = p.gr.rotation.y; }
+  // caduta: scivola di lato, si siede, si stropiccia gli occhi piangendo; quando la mamma l'ha consolato si rialza
+  const seduto = .115;
+  function piange(p, dt, k) { const sc = p.h/1.755; posaFerma(p, dt, seduto*1.0, false, 0); const o = p.os; for (const s of [0, 1]) { const v = s ? 1 : -1; o[7 + s].rotation.set(-1.42, v*.22, 0); o[9 + s].rotation.x = .30 + .12*s; o[11 + s].rotation.x = -.15; } o[0].position.y = seduto/sc; o[1].rotation.x = .24 + .05*Math.sin(p.eta*6.5)*k; o[2].rotation.x = .30*k + .06*Math.sin(p.eta*6.5)*k; o[2].rotation.y = .12*Math.sin(p.eta*2.1);
+    p.gr.updateMatrixWorld(true); for (const s of [0, 1]) { const v = s ? 1 : -1; o[2].localToWorld(V_.p2.set(v*(.045 + .012*Math.sin(p.eta*9 + s)), .085, .125)); if (s && k < .6) continue; arto(p, 3 + s, 5 + s, 13 + s, V_.p2, v*.8, -.8, .1, -2.2); } }
+  function caduta(G, p, dt) {
+    const m = p.mezzo, M = G.m, gM = M.di === G.g || G.g.L.includes(M); p.tc += dt; const lato = V_.f.set(Math.cos(p.yc), 0, -Math.sin(p.yc));
+    if (p.stg === 'cade') { const u = Math.min(1, p.tc/.55); p.vc = Math.max(0, p.vc - 3.4*dt); p.v = 0; const f = p.vc*dt; p.pos.x += Math.sin(p.yc)*f + lato.x*.75*dt*(u < 1 ? 1 : 0); p.pos.z += Math.cos(p.yc)*f + lato.z*.75*dt*(u < 1 ? 1 : 0); if (!p.mz) p.mz = m.g.position.clone(); p.mz.x += Math.sin(p.yc)*f*.8; p.mz.z += Math.cos(p.yc)*f*.8; m.g.position.copy(p.mz); m.g.rotation.set(0, p.yc + .5*u, 0); m.tutto.rotation.z = 1.40*smooth(0, 1, u); m.tutto.position.set(0, .06*u, 0);
+      const e = smooth(0, 1, u); dritto(p, lerp(.66, seduto + .02, e), 0, .5*Math.sin(Math.PI*u) + .15, 0, 0); p.gr.rotation.z = -.55*Math.sin(Math.PI*Math.min(1, p.tc/.8)); for (const s of [0, 1]) { const v = s ? 1 : -1; p.os[7 + s].rotation.x = -1.42*e; p.os[9 + s].rotation.x = .9*Math.sin(Math.PI*u) + .3*e; p.os[3 + s].rotation.set(-.9*Math.sin(Math.PI*u), 0, v*.9*Math.sin(Math.PI*u)); } if (p.tc > .85) { p.gr.rotation.z = 0; p.stg = 'piange'; p.tc = 0; if (gM) { M.corsa = 'reagisce'; M.tm = .55; } } return; }
+    m.g.position.copy(p.mz); m.g.rotation.set(0, p.yc + .5, 0);
+    if (p.stg === 'piange') { p.v = 0; const k = M.corsa === 'consola' ? Math.max(.25, 1 - M.tm/3.5) : 1; piange(p, dt, k); if (M.corsa === 'arrivata') { M.corsa = 'consola'; M.tm = 0; } if (M.corsa === 'consola' && M.tm > 4.2) { p.stg = 'si rialza'; p.tc = 0; M.corsa = 'rialza'; } if (p.tc > 40) { p.stg = 'si rialza'; p.tc = 0; } return; }
+    if (p.stg === 'si rialza') { const u = Math.min(1, p.tc/1.5), e = smooth(0, 1, u), sc = p.h/1.755; posaFerma(p, dt, 0, false, giratiA(p, M.pos)); p.os[0].position.y = lerp(seduto/sc, (p.mis || MIS).a - .004, e); for (const s of [0, 1]) { p.os[7 + s].rotation.x = lerp(-1.42, 0, e) - .5*Math.sin(Math.PI*u); p.os[9 + s].rotation.x = lerp(.3, .04, e) + 1.3*Math.sin(Math.PI*u); } p.os[1].rotation.x = .35*Math.sin(Math.PI*u); if (u >= 1) { p.stg = 'attende'; p.tc = 0; if (M.corsa === 'rialza') { M.corsa = 'monopattino'; M.tm = 0; } } return; }
+    if (p.stg === 'attende') { posaFerma(p, dt, 0, false, giratiA(p, m.g.position)); const e = smooth(.4, 1.6, p.tc); m.tutto.rotation.z = 1.40*(1 - e); m.tutto.position.y = .06*(1 - e); if (p.tc > 2.2) { p.stg = 'risale'; p.tc = 0; } return; }
+    if (p.stg === 'risale') { if (vaiA(p, p.mz.x, p.pos.y, p.mz.z, dt, .7) || p.tc > 5) { p.fuoriMezzo = false; p.mz = null; m.tutto.rotation.z = 0; m.tutto.position.set(0, 0, 0); m.yaw = undefined; let b = 0, q = 1e9; G.an.Q.forEach((w, i) => { const d = Math.hypot(w.x - p.pos.x, w.z - p.pos.z); if (d < q) { q = d; b = i; } }); p.sg = b/G.an.n*G.an.L + 1.2; p.stg = 'raggiunge'; if (M.corsa) M.corsa = 'saluta'; M.tm = 0; } }
+  }
+  function mammaCorre(G, dt) {      // si alza dalla panchina, corre dal bimbo, lo consola, rimette in piedi il monopattino e torna a sedersi
+    const M = G.m, p = G.L[0], g = G.g; if (!M.corsa) return; M.eta += dt; M.tm += M.corsa === 'reagisce' ? -dt : dt; const o = M.posto, dx = p.pos.x - M.pos.x, dz = p.pos.z - M.pos.z, d = Math.hypot(dx, dz) || 1;
+    if (M.corsa === 'reagisce') { siedi(M, dt, false, giratiA(M, p.pos)); if (M.tm <= 0) { M.corsa = 'si alza'; M.tm = 0; } }
+    else if (M.corsa === 'si alza') { M.pos.x += (o.ax - M.pos.x)*Math.min(1, dt*5); M.pos.z += (o.az - M.pos.z)*Math.min(1, dt*5); posaFerma(M, dt*2, 0, false, giratiA(M, p.pos)); if (M.tm > .7) { M.corsa = 'corre'; M.tm = 0; M.v = .6; } }
+    else if (M.corsa === 'corre') { M.eta += dt; const r = .62; if (d > r + .06) { M.v += Math.max(-7*dt, Math.min(3.2*dt, Math.min(3.1, .5 + (d - r)*2.2) - M.v)); const q = Math.min(d - r, M.v*dt); aTerra(M, M.pos.x + dx/d*q, M.pos.z + dz/d*q); gira(M, Math.atan2(dx, dz), dt*2); posa(M, dt); if (M.v > 1.6) { const k = sat((M.v - 1.6)/1.2); M.os[1].rotation.x += .14*k; for (const s of [0, 1]) M.os[5 + s].rotation.x -= .85*k; } } else { M.v = 0; M.corsa = 'arrivata'; M.tm = 0; } }
+    else if (M.corsa === 'arrivata' || M.corsa === 'consola' || M.corsa === 'rialza') { const e = M.kC = Math.min(1, (M.kC || 0) + dt*1.6); accovaccia(M, dt, smooth(0, 1, e)*(M.corsa === 'rialza' ? .55 : 1), dx, dz); p.gr.updateMatrixWorld(true); for (const s of [0, 1]) { const v = s ? 1 : -1; p.os[1].localToWorld(V_.p2.set(-v*.17, .20 + .02*Math.sin(M.eta*3 + s), .02)); arto(M, 3 + s, 5 + s, 13 + s, V_.p2, v*.6, -1, -.2, -1.0); } }
+    else if (M.corsa === 'monopattino') { const m = p.mezzo.g; M.kC = Math.max(0, (M.kC || 0) - dt*1.2); const x = m.position.x - M.pos.x, z = m.position.z - M.pos.z, q = Math.hypot(x, z) || 1; if (q > .60) aTerra(M, M.pos.x + x/q*dt*.7, M.pos.z + z/q*dt*.7); accovaccia(M, dt, .45, x, z); p.mezzo.sterzo.updateWorldMatrix(true, false); p.mezzo.sterzo.localToWorld(V_.p2.set(0, .58, 0)); arto(M, 3, 5, 13, V_.p2, -.6, -1, -.3, -1.0); }
+    else if (M.corsa === 'saluta') { M.kC = 0; gira(M, Math.atan2(dx, dz), dt); posaFerma(M, dt, 0, M.tm > .6, 0); if (M.tm > 2.4) { M.corsa = 'torna'; M.v = 0; } }
+    else if (M.corsa === 'torna') { if (vaiA(M, o.ax, o.y, o.az, dt, 1.2)) { M.corsa = 'si siede'; M.tm = 0; } }
+    else if (M.corsa === 'si siede') { gira(M, o.yaw, dt); posaFerma(M, dt, 0, false, 0); if (Math.abs(angolo(M.gr.rotation.y, o.yaw)) < .15) M.corsa = null; }
+  }
+  function accovaccia(M, dt, k, dx, dz) { gira(M, Math.atan2(dx, dz), dt); posaFerma(M, dt, 0, false, 0); const A = M.mis || MIS, th = 1.45*k, sh = -.95*k; const o = M.os; for (const s of [0, 1]) { o[7 + s].rotation.x = -th; o[9 + s].rotation.x = th - sh; o[11 + s].rotation.x = sh; } o[0].position.y = A.a - (A.c*(1 - Math.cos(th)) + A.t*(1 - Math.cos(sh))); o[0].position.z = -.12*k; o[1].rotation.x = .42*k; o[2].rotation.x = -.05; }
+  // palla: chi la riceve si sposta dove arriva, la ferma, guarda un compagno e calcia
+  function giocaPalla(G, dt) {
+    const B = G.palla, rg = .11; if (!B.visible) return;
+    if (G.va) { const w = G.va; w.t += dt; const u = Math.min(1, w.t/w.T), e = 1 - Math.pow(1 - u, 1.7), x = lerp(w.a.x, w.b.x, e), z = lerp(w.a.z, w.b.z, e), y = suoloCalpestabile(x, z, 23.5) + rg + w.h*Math.abs(Math.sin(u*Math.PI*2))*Math.pow(1 - u, 1.4); const d = Math.hypot(x - B.position.x, z - B.position.z); if (d > 1e-4) B.rotateOnWorldAxis(V_.f.set((z - B.position.z)/d, 0, -(x - B.position.x)/d), d/rg); B.position.set(x, y, z); if (u >= 1) { G.va = null; G.chi = w.a_; G.tCal = tra(.5, 1.5); } }
+    G.L.forEach((p, i) => { const col = p.pos.distanceToSquared(camera.position) < 80*80; p.eta += dt; if (p.tK != null) { p.tK += dt; posaFerma(p, dt, 0, false, 0); const u = p.tK/.62, a = u < .4 ? .75*smooth(0, .4, u) : lerp(.75, -.95, smooth(.4, .62, u))*(1 - smooth(.7, 1, u)); p.os[7].rotation.x = a; p.os[9].rotation.x = u < .45 ? 1.1*smooth(0, .4, u) : .15*(1 - u); p.os[3].rotation.z = -.35; p.os[4].rotation.z = .45; p.os[1].rotation.x = .10; if (u >= .5 && !p.via) { p.via = true; lancia(G, i); } if (u >= 1) p.tK = null; return; }
+      const mio = G.va ? G.va.a_ === i : G.chi === i, T = mio && G.va ? G.va.posto : p.meta || (p.meta = {x: p.casa[0], z: -p.casa[1]}); const d = Math.hypot(T.x - p.pos.x, T.z - p.pos.z);
+      if (d > .12 && !(mio && !G.va)) { p.v += (Math.min(2.3, .3 + d*1.8) - p.v)*Math.min(1, dt*5); const q = Math.min(d, p.v*dt); aTerra(p, p.pos.x + (T.x - p.pos.x)/d*q, p.pos.z + (T.z - p.pos.z)/d*q); gira(p, d > .7 ? Math.atan2(T.x - p.pos.x, T.z - p.pos.z) : Math.atan2(B.position.x - p.pos.x, B.position.z - p.pos.z), dt); if (col) posa(p, dt); return; }
+      p.v = 0; if (!mio && (p.tM = (p.tM ?? tra(1, 5)) - dt) <= 0) { p.tM = tra(2.5, 6); const a = rnd()*6.28, r = rnd()*.7; p.meta = {x: p.casa[0] + Math.cos(a)*r, z: -p.casa[1] + Math.sin(a)*r}; }
+      if (mio && !G.va) { if (G.verso == null) { G.verso = (i + 1 + Math.floor(rnd()*(G.L.length - 1))) % G.L.length; } const q = G.L[G.verso]; gira(p, Math.atan2(q.pos.x - p.pos.x, q.pos.z - p.pos.z), dt); if ((G.tCal -= dt) <= 0) { p.tK = 0; p.via = false; } const f = V_.f.set(-.07, 0, .27).applyAxisAngle(V_.d.set(0, 1, 0), p.gr.rotation.y), k = Math.min(1, dt*6); B.position.x += (p.pos.x + f.x - B.position.x)*k; B.position.z += (p.pos.z + f.z - B.position.z)*k; }
+      else gira(p, Math.atan2(B.position.x - p.pos.x, B.position.z - p.pos.z), dt); if (col) { posaFerma(p, dt, 0, false, 0); if (!mio && Math.sin(p.eta*.6 + p.seme) > .9) { p.os[3].rotation.x = -2.3; p.os[4].rotation.x = -2.2; } } });
+  }
+  function lancia(G, i) { const p = G.L[i], j = G.verso ?? (i + 1) % G.L.length, q = G.L[j]; G.verso = null; const a = rnd()*6.28, r = rnd()*.75, B = G.palla, b = new THREE.Vector3(q.pos.x*.6 + q.casa[0]*.4 + Math.cos(a)*r, 0, q.pos.z*.6 - q.casa[1]*.4 + Math.sin(a)*r), d = Math.hypot(b.x - B.position.x, b.z - B.position.z) || 1; G.va = {a: B.position.clone(), b, a_: j, t: 0, T: d/2.7 + .25, h: rnd() < .35 ? tra(.25, .6) : .03, posto: {x: b.x + (b.x - B.position.x)/d*.27, z: b.z + (b.z - B.position.z)/d*.27}}; G.passaggi = (G.passaggi || 0) + 1; }
+  function pallaInMano(G) { const p = G.L[0], B = G.palla; if (!p.vivo || !p.gr.visible) { B.visible = false; return; } B.visible = true; p.gr.updateMatrixWorld(true); const sc = p.h/1.755; p.gr.localToWorld(V_.f.set(0, 1.02, .30)); B.position.copy(V_.f); for (const s of [0, 1]) { const v = s ? 1 : -1; p.gr.localToWorld(V_.p2.set(v*.15/sc*.75, 1.0, .27)); arto(p, 3 + s, 5 + s, 13 + s, V_.p2, v*.6, -1, -.3, -.6); } }
+  function muoviGiochi(dt) {
+    if (!GIOCHI.length) return; if ((tBimbi -= dt) <= 0) { tBimbi = tra(2, 6); if (tempoDaGiochi()) { const G = GIOCHI.filter(G => !G.g && !G.banco.g && (qualita === 'alta' || G !== GIOCHI[3])).sort(() => rnd() - .5)[0]; if (G) iniziaGioco(G, !inVista(G.banco.pos, 110) && !inVista(v1.set(5, 23, -4), 110)); } }
+    for (const G of GIOCHI) { const g = G.g; if (!g) continue; if (G.L.every(p => !p.vivo) && !GRUPPI.includes(g)) { G.g = null; if (G.palla) G.palla.visible = false; for (const p of G.L) if (p.mezzo) p.mezzo.g.visible = false; if (G.m) G.m.corsa = null; continue; }
+      if (G.f === 'gioca') { if (!tempoDaGiochi() && g.stato === 'parla') g.t = Math.min(g.t, .5); if (G.an) for (const p of G.L) muoviSuMezzo(G, p, dt); else giocaPalla(G, dt); if (G.mamma) mammaCorre(G, dt);
+        g.ospite = G.m.corsa || G.L.some(p => p.fuoriMezzo) ? G : null; if (g.stato === 'si alza' || g.stato === 'si avvia') { const P = g.b.p, F = [P[3], -P[4]]; let ok = true; G.f = 'chiama'; for (const p of G.L) { p.tr = 0; } } }
+      else if (G.f === 'chiama') { G.L.forEach((p, i) => { const q = g.L[i % g.L.length].pos; if (g.stato === 'parte') return; const dx = q.x - p.pos.x, dz = q.z - p.pos.z, d = Math.hypot(dx, dz); p.eta += dt; if (d > 1.3 + i*.5) { p.v += (Math.min(1.7, d) - p.v)*Math.min(1, dt*3); aTerra(p, p.pos.x + dx/d*p.v*dt, p.pos.z + dz/d*p.v*dt); gira(p, Math.atan2(dx, dz), dt); if (p.mezzo) p.mezzo.spinge = p.v > .3; } else p.v *= Math.max(0, 1 - dt*5); posa(p, dt); });
+        if (g.stato === 'parte') { const c = g.L[0]; G.f = 'segue'; G.L.forEach((p, i) => { Object.assign(p, {per: c.per, verso: c.verso, s: c.per.lung, v: 0, latA: 0, dietro: 0, sosta: null, vmax: c.vmax, capo: c, fermo: false, lat: i % 2 ? .3 : -.3, coda: 1.4 + i*1.1, arrivo: null, ritorno: null, attesa: 0, blocco: 0}); }); } }
+      else if (G.f === 'segue') for (const p of G.L) if (p.vivo && !g.L[0].vivo) { via(p); p.gr.visible = false; }
+      for (const p of G.L) if (p.vivo && p.mezzo && !p.fuoriMezzo) { if (G.f === 'arriva' || G.f === 'segue') p.mezzo.spinge = p.v > .3; sulMezzo(p, dt); } if (G.palla && G.f !== 'gioca') pallaInMano(G);
+    }
+  }
   // --- sotto la pioggia: ombrelli aperti a chi cammina allo scoperto, tergicristalli, venditori che se ne vanno
   const OMBRELLI = new Map(), TINTE_OMB = [0x1d2230, 0x7a1f2a, 0x24486a, 0x2d5a45, 0x3a3a3e, 0xb08a3a, 0x33414a, 0x15161a]; let geoOmb = null, mOmb = null;
   function creaOmbrello(p) {
@@ -65083,7 +65220,7 @@ const vita = (() => {
     const p_ = meteo.pioggia, serve = p_ > .06;
     for (const p of PED) { let g = OMBRELLI.get(p); if (!g && !serve) continue; if (!p.vivo || !p.gr.visible) { if (g) { g.a = 0; g.visible = false; p.sottoTetto = null; } continue; }
       if ((p.tTetto = (p.tTetto || 0) - dt) <= 0) { p.tTetto = .5 + rnd()*.3; p.sottoTetto = cielo.coperto(p.pos); }
-      const st = (p.di && p.di.stato || '') + ' ' + (p.fase_ || ''), vuole = serve && !p.sottoTetto && !CHIUSO.test(st) && !(p.fermo && p.posto && p.posto.sed); if (!g) { if (!vuole) continue; g = creaOmbrello(p); }
+      const st = (p.di && p.di.stato || '') + ' ' + (p.fase_ || ''), vuole = serve && !p.sottoTetto && !CHIUSO.test(st) && !(p.fermo && p.posto && p.posto.sed) && !p.mezzo && p.ruolo !== 'gioco'; if (!g) { if (!vuole) continue; g = creaOmbrello(p); }
       g.a = sat(g.a + (vuole ? dt*2.2 : -dt*2.8)); g.visible = g.a > .02; if (!g.visible) continue;
       const a = smooth(0, 1, g.a), sc = p.bimbo ? .82 : 1; g.telo.scale.set(.10 + .90*a, 1.25 - .25*a, .10 + .90*a); g.scale.setScalar(sc);
       if (p.pos.distanceToSquared(camera.position) < 80*80) { const y = lerp(.80, 1.20, a); V_.f.set(-.15, y, lerp(.18, .27, a)); g.position.copy(V_.f); g.rotation.set(lerp(2.6, .10, a), 0, lerp(0, -.05, a)); p.gr.updateMatrixWorld(true); p.gr.localToWorld(V_.f); porta(p, 0, V_.f, .15); } }
@@ -65235,8 +65372,9 @@ const vita = (() => {
     tAuto -= dt; if (tAuto <= 0) tAuto = nA < m.auto && parteAuto() ? tra(9, 24)/at : 1.5;
     tPed -= dt; if (tPed <= 0) tPed = nP < m.ped*(at < .6 ? .5 : 1) && parteePed() ? tra(6, 18)/at : 1.5;
     for (const a of AUTO) if (a.vivo) muoviAuto(a, dt);
-    tGru -= dt; if (tGru <= 0) { tGru = 3; const n = GRUPPI.filter(g => g.stato !== 'parte' && g.stato !== 'si alza' && g.stato !== 'si avvia').length;
-      if (n < m.gruppi*(at < .6 ? .5 : 1)) { const nas = PANCHE.filter(b => !b.g && b.pos.distanceTo(camera.position) > 14 && !inVista(b.pos, 110));      // dove il visitatore non guarda il gruppo e' gia' li'; altrimenti arriva a piedi
+    tGru -= dt; if (tGru <= 0) { tGru = 3; const n = GRUPPI.filter(g => g.stato !== 'parte' && g.stato !== 'si alza' && g.stato !== 'si avvia').length + (tempoDaGiochi() ? GIOCHI.filter((G, i) => !G.g && (qualita === 'alta' || i < 3)).length : 0);      // posto tenuto per i genitori dei bimbi
+     
+      if (n < m.gruppi*(at < .6 ? .5 : 1)) { const nas = PANCHE.filter(b => !b.g && !(GIOCHI.some(G => G.banco === b) && tempoDaGiochi()) && b.pos.distanceTo(camera.position) > 14 && !inVista(b.pos, 110));      // dove il visitatore non guarda il gruppo e' gia' li'; altrimenti arriva a piedi
         if (nas.length && n < m.gruppi - 2 ? nuovoGruppo(true, nas[Math.floor(rnd()*nas.length)]) : nuovoGruppo()) tGru = tra(6, 18)/at; } }
     tCli -= dt; if (tCli <= 0) tCli = CLIENTI.length < m.clienti && at > .6 && nuovoCliente() ? tra(8, 25)/at : 3;
     for (let i = GRUPPI.length - 1; i >= 0; i--) if (muoviGruppo(GRUPPI[i], dt)) GRUPPI.splice(i, 1);
@@ -65247,7 +65385,7 @@ const vita = (() => {
     for (const n of SCUOLA ? [...NEGOZI, SCUOLA.porta] : NEGOZI) { n.ap += (n.vuole - n.ap)*(1 - Math.exp(-dt*4)); n.gr.visible = n.ap > .02; n.anta.rotation.y = 1.45*n.ap; }
     for (const p of PED) if (p.vivo && !p.capo && !p.fermo) muoviPed(p, dt);
     for (const p of PED) if (p.vivo && p.capo && !p.fermo) { if (!p.capo.vivo) p.capo = null; muoviPed(p, dt); }
-    muoviGelati(dt);      // dopo le pose: chi passeggia col cono lo tiene in mano
+    muoviGiochi(dt); muoviGelati(dt);      // dopo le pose: chi passeggia col cono lo tiene in mano
   }
   function vista() { camera.updateMatrixWorld(); frus.setFromProjectionMatrix(mPV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
   return {
@@ -65262,7 +65400,8 @@ const vita = (() => {
       (dati.panche || []).forEach(b => PANCHE.push({p: b.p, pos: new THREE.Vector3(b.p[0], b.p[2], -b.p[1]), vie: b.vie.map((p, i) => percorso({nome: 'panca' + i, p}))})); (dati.negozi || []).forEach(o => NEGOZI.push(creaNegozio(o))); (dati.soste || []).forEach(o => soste.push({...o, occ: null, mete: (o.mete || []).map((m, i) => ({...m, per: percorso({nome: 'sosta' + i, p: m.p})}))}));
       if (dati.scuolabus) { const o = dati.scuolabus, per = strade.find(q => q.nome === o.via); SCUOLA = {per, o: {...o, occ: null}, via: percorso({nome: 'scuola', p: o.p}), porta: creaNegozio({nome: 'scuola', porta: o.porta, vie: [o.p]}), L: []}; AUTO.push(creaBus()); const G_ = genteDi('scuola'); BIMBI.forEach((q, i) => PED.push(creaBimbo({...q, vero: G_[i]}))); }
       if (dati.lupini) creaLupini(dati.lupini); if (dati.gelati) { creaGelati(dati.gelati); const G_ = [...genteDi('ragazzo'), ...genteDi('bambino')]; RAGAZZI.forEach((q, i) => PED.push(creaRagazzo({...q, vero: G_[i]}))); }
-      { const B = PANCHE.slice().sort((a, b) => a.pos.distanceTo(camera.position) + (inVista(a.pos, 60) ? 0 : 40) - b.pos.distanceTo(camera.position) - (inVista(b.pos, 60) ? 0 : 40)); for (const b of B) if (GRUPPI.length < max().gruppi - 1) nuovoGruppo(true, b); }      // all'apertura i gruppi sono gia' alle panchine, prima quelle davanti a chi entra
+      creaGiochi(); if (tempoDaGiochi()) for (const G of GIOCHI) if (qualita === 'alta' || G !== GIOCHI[3]) iniziaGioco(G, true);
+      { const B = PANCHE.slice().sort((a, b) => a.pos.distanceTo(camera.position) + (inVista(a.pos, 60) ? 0 : 40) - b.pos.distanceTo(camera.position) - (inVista(b.pos, 60) ? 0 : 40)); for (const b of B) if (GRUPPI.length < max().gruppi - 1 && !b.g && !GIOCHI.some(G => G.banco === b)) nuovoGruppo(true, b); }      // all'apertura i gruppi sono gia' alle panchine, prima quelle davanti a chi entra
       nuovoCliente(true);
       for (let k = 0; k < 40 && AUTO.filter(a => a.vivo).length < 1; k++) parteAuto(tra(.15, .5));
       for (let k = 0; k < 40 && PED.filter(a => a.vivo).length < Math.min(4, max().ped); k++) parteePed(tra(.2, .8));
@@ -65278,9 +65417,9 @@ const vita = (() => {
       if (GELATI && GELATI.G.visible) { const {v, G} = GELATI; if (tocca(v.pos.x, v.pos.z, .5)) return true; G.worldToLocal(v1.set(nx, G.position.y, nz)); if (Math.abs(v1.x) < 1.12 && v1.z > -2.2 && v1.z < 1.75 && tocca(G.position.x, G.position.z, 9)) return true; }
       for (const a of AUTO) if (a.vivo) for (const t of [-.33, 0, .33]) if (tocca(a.pos.x + a.dir.x*a.L*t, a.pos.z + a.dir.z*a.L*t, 1.15)) return true;
       return false; },
-    AUTO, PED, strade, sentieri, PANCHE, NEGOZI, soste, GRUPPI, CLIENTI, AUTISTI, nuovoGruppo, scendeAutista, nuovoCliente, parteBus, get SCUOLA() { return SCUOLA; }, get LUPINI() { return LUPINI; }, nuovoLupini, get GELATI() { return GELATI; }, nuovoGelati, richiamo, get audio() { return audio; }, get suoni() { return suoni; }, set suoni(v) { suoni = v; },
+    AUTO, PED, GIOCHI, cade, strade, sentieri, PANCHE, NEGOZI, soste, GRUPPI, CLIENTI, AUTISTI, nuovoGruppo, scendeAutista, nuovoCliente, parteBus, get SCUOLA() { return SCUOLA; }, get LUPINI() { return LUPINI; }, nuovoLupini, get GELATI() { return GELATI; }, nuovoGelati, richiamo, get audio() { return audio; }, get suoni() { return suoni; }, set suoni(v) { suoni = v; },
     conti: () => ({gruppi: GRUPPI.map(g => [g.stato, g.L.length, g.b.p.slice(0, 2)]), clienti: CLIENTI.map(c => [c.stato, c.n.nome, c.p.sacchi.length]), soste: AUTO.filter(a => a.vivo && a.sp).map(a => [a.per.nome, a.sp.s, +a.s.toFixed(1), a.tPark ? 'ferma' : a.sp.fatto ? 'riparte' : 'arriva']), soste_fatte, corse, scolari, a_scuola: SCUOLA ? SCUOLA.L.map(p => p.fase_) : [], entrati, usciti, scesi, risaliti, incontri, autisti: AUTISTI.map(u => [u.stato, u.m.tipo, u.c ? u.c.stato : ''])}), parteAuto, parteePed, passati, muoviAuto, muoviPed,
-    stato: () => ({pronta, attiva, auto: AUTO.filter(a => a.vivo).map(a => ({via: a.per.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), pedoni: PED.filter(a => a.vivo).map(a => ({via: a.per.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), passati: {...passati}})
+    stato: () => ({pronta, attiva, auto: AUTO.filter(a => a.vivo).map(a => ({via: a.per?.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), pedoni: PED.filter(a => a.vivo).map(a => ({via: a.per?.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), passati: {...passati}})
   };
 })();
 $('vita').onclick = () => vita.imposta(!vita.attiva);
