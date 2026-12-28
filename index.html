@@ -62652,7 +62652,7 @@ return { SMAAPass };
 })();
 
 
-const REVISIONE = 43;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 44;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
 const MODELLO_PESO = 196100000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
@@ -64703,7 +64703,7 @@ const vita = (() => {
     const per = strade[Math.floor(rnd()*strade.length)], a = lib[Math.floor(rnd()*lib.length)], s = frazione == null ? a.L : per.lung*frazione;
     su(per, s, v1); if (frazione == null && inVista(v1, 140)) return false;
     for (const b of AUTO) if (b.vivo && b.pos.distanceTo(v1) < 14) return false;
-    Object.assign(a, {vivo: true, per, s, v: 6, vmax: tra(7, 9.5), ferma: 0, frena: 0, sp: null, tPark: 0, tPark0: 0, provato: false, aut: null});
+    Object.assign(a, {vivo: true, per, s, v: 6, vmax: tra(7, 9.5), ferma: 0, frena: 0, sp: null, tPark: 0, tPark0: 0, provato: false, aut: null, vig: null});
     if (rnd() < .65 && AUTO.filter(b => b.vivo && b.sp && !b.sp.fatto).length < max().soste) { const L = soste.filter(o => o.via === per.nome && !o.occ && o.s > s + 24); if (L.length) { const o = L[Math.floor(rnd()*L.length)]; o.occ = a; a.sp = {o, s: o.s, lat: o.lat, dz: o.dz, fatto: false}; } }
     a.gr.visible = true; passati.auto++; muoviAuto(a, 0); return true;
   }
@@ -64721,11 +64721,12 @@ const vita = (() => {
     }
     return true;
   }
-  const via = m => { m.vivo = false; m.gr.visible = false; if (m.sp) { m.sp.o.occ = null; m.sp = null; } if (m.sacchi) { togliSacchi(m); m.fermo = false; m.arrivo = m.ritorno = m.auto = null; m.coda = 0; m.capo = null; } };
+  const via = m => { m.vivo = false; m.gr.visible = false; if (m.sp) { m.sp.o.occ = null; m.sp = null; } m.vig = null; if (m.sacchi) { togliSacchi(m); m.fermo = false; m.arrivo = m.ritorno = m.auto = null; m.coda = 0; m.capo = null; } };
 
   function stradaLibera(a, aPiede) { for (const b of AUTO) if (b.vivo && b !== a && (b.v > .5 || aPiede && !(b.tPark > 0))) { const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, av = dx*a.dir.x + dz*a.dir.z, la = Math.abs(dx*a.dir.z - dz*a.dir.x); if (av < 8 && av > -26 && la < 3.6) return false; } return true; }
   const daAuto = (a, x, z) => { const dx = x - a.pos.x, dz = z - a.pos.z; return Math.hypot(Math.max(0, Math.abs(dx*a.dir.x + dz*a.dir.z) - a.L/2), Math.max(0, Math.abs(dx*a.dir.z - dz*a.dir.x) - (a.bus ? BUS.W : .87))); };      // distanza dalla sagoma dell'auto
   const urta = (p, x, z, r = .28) => { for (const a of AUTO) if (a.vivo && a !== p.auto) { const dx = x - a.pos.x, dz = z - a.pos.z; if (dx*dx + dz*dz < 30) { const d = daAuto(a, x, z); if (d < r && d < daAuto(a, p.pos.x, p.pos.z) - .001) return true; } } return false; };      // il passo porterebbe la persona addosso a un'auto
+  const spenta = a => !!a.vig && a.vig.t > 2.2 && (!a.vig.ok || a.vig.av < .75);
   function muoviAuto(a, dt) {
     let vt = a.vmax, libero = 99; const muso = a.s + a.L/2;
     for (let k = 0, m = 0; k <= 12; k++) { m = muso + k*1.5; if (m > a.per.lung) break; const i = su(a.per, m, v1), vc = a.per.vm[i]; vt = Math.min(vt, Math.sqrt(vc*vc + 2*1.8*k*1.5)); }
@@ -64741,9 +64742,13 @@ const vita = (() => {
         if (d <= .06) { vt = 0; if (a.v < .25) { a.v = 0; a.tPark ||= tra(28, 75); if (a.aut) a.tPark = Math.max(a.tPark, 7); else a.tPark -= dt; if (a.tPark0 && !a.provato && a.tPark < a.tPark0 - 2.6) { if (rnd() < .3 || scendeAutista(a)) a.provato = true; else a.tPark0 = a.tPark; }      /* se nessuno e' disponibile riprova poco dopo */ if (a.tPark <= 6) freccia = 1; else freccia = a.tPark > a.tPark0 - 2 ? -1 : 0; a.tPark0 ||= a.tPark; if (a.tPark <= 0) { a.tPark = .01;      // riparte solo a strada libera
           if (stradaLibera(a)) { o.fatto = true; a.tPark = a.tPark0 = 0; soste_fatte++; } } } } }
       else { if (d > -13) { vt = Math.min(vt, 3.4); freccia = d > -7 ? 1 : 0; } else { o.o.occ = null; a.sp = null; } } }
+    if (a.vig) { const o = a.vig, d = o.s - a.s;      // ferma sulle strisce o a ridosso dell'incrocio finche' il vigile non fischia
+      if (!o.ok) { vt = Math.min(vt, Math.max(d > .06 ? .22 : 0, Math.sqrt(2*1.3*Math.max(0, d)))); if (d <= .06) { vt = 0; if (a.v < .25) { a.v = 0; o.t += dt; } } }
+      else if ((o.av += dt) < 1.7) { vt = 0; freccia = 1; } else { if (d > -7) freccia = 1; if (d < -14) a.vig = null; } }
     a.tLamp = freccia ? (a.tLamp || 0) + dt : 0; a.frecce[0].visible = freccia < 0 && a.tLamp % .8 < .45; a.frecce[1].visible = freccia > 0 && a.tLamp % .8 < .45;
     if (a.bus && a.aut && a.tPark > 0) { a.tLamp = (a.tLamp || 0) + dt; a.frecce[0].visible = a.frecce[1].visible = a.tLamp % .8 < .45; }      // luci di emergenza mentre scendono i bambini
-    const fermaInSosta = a.sp && !a.sp.fatto && a.v === 0 && a.tPark > 0;
+    if (a.vig && !a.vig.ok && a.vig.t > .5) { a.tLamp = (a.tLamp || 0) + dt; a.frecce[0].visible = a.frecce[1].visible = a.tLamp % .8 < .45; }      // quattro frecce
+    const fermaInSosta = a.sp && !a.sp.fatto && a.v === 0 && a.tPark > 0 || spenta(a);
     if (vicini.length) for (let k = 0; k <= 22 && libero > 90; k++) { const m = muso + k*.9; if (m > a.per.lung) break; suA(a, m, v1); for (const [x, z, r] of vicini) if ((x - v1.x)**2 + (z - v1.z)**2 < r*r) { libero = k*.9; break; } }
     if (libero < 90) vt = Math.min(vt, Math.sqrt(2*2.6*Math.max(0, libero - 1.6)));
     if (a.per.stop && muso < a.per.stop + .4) {      // STOP di Via Etnea sul Corso (la via Nuova prosegue li'): si entra solo se nessuno arriva
@@ -65075,6 +65080,7 @@ const vita = (() => {
   // --- bimbi in piazza (Cris, 28/12/2026): fra le due file di aranci due gruppetti giocano a palla, due bimbi girano in bici con le rotelle e si fermano un poco davanti
   // ai genitori, uno va sul monopattino a spinta. Ogni tanto cade, si siede e piange: la mamma corre da lui, lo consola e lo rimette sul monopattino.
   // Percorsi SCELTI nello spazio libero misurato sul modello (est, nord); i genitori stanno alle panchine vere.
+  let VIGILE = null;
   const GIOCHI = [], TINTE_B = {rosso: 0xc22a26, blu: 0x2458a8, verde: 0x3c8f4a, giallo: 0xe2b32c, nero: 0x18181a, grigio: 0x9a9da0};
   const ANELLO_BICI = [[-7.2, 8.0], [-5.2, 12.6], [.5, 15.2], [6.4, 13.8], [9.4, 9.0], [8.6, 3.2], [4.0, .2], [-1.6, .6], [-5.6, 3.8]], ANELLO_MONO = [[-4.0, -4.8], [-.4, -3.4], [4.6, -3.7], [6.9, -6.2], [4.2, -9.4], [-.8, -10.0], [-3.4, -8.0]];
   let tBimbi = 6; const MATB = {}, mb = (n, r = .45, m = .1) => MATB[n] ||= new THREE.MeshStandardMaterial({color: TINTE_B[n], roughness: r, metalness: m});
@@ -65218,7 +65224,7 @@ const vita = (() => {
   const CHIUSO = /apre|entra|scende|sale|dentro|gradini|portiera|aspetta/;
   function sottoLaPioggia(dt) {
     const p_ = meteo.pioggia, serve = p_ > .06;
-    for (const p of PED) { let g = OMBRELLI.get(p); if (!g && !serve) continue; if (!p.vivo || !p.gr.visible) { if (g) { g.a = 0; g.visible = false; p.sottoTetto = null; } continue; }
+    for (const p of VIGILE ? [...PED, VIGILE.v] : PED) { let g = OMBRELLI.get(p); if (!g && !serve) continue; if (!p.vivo || !p.gr.visible) { if (g) { g.a = 0; g.visible = false; p.sottoTetto = null; } continue; }
       if ((p.tTetto = (p.tTetto || 0) - dt) <= 0) { p.tTetto = .5 + rnd()*.3; p.sottoTetto = cielo.coperto(p.pos); }
       const st = (p.di && p.di.stato || '') + ' ' + (p.fase_ || ''), vuole = serve && !p.sottoTetto && !CHIUSO.test(st) && !(p.fermo && p.posto && p.posto.sed) && !p.mezzo && p.ruolo !== 'gioco'; if (!g) { if (!vuole) continue; g = creaOmbrello(p); }
       g.a = sat(g.a + (vuole ? dt*2.2 : -dt*2.8)); g.visible = g.a > .02; if (!g.visible) continue;
@@ -65343,7 +65349,7 @@ const vita = (() => {
       const alto = Math.max(0, c.y - quota(c.x, c.z)); L.push({k: 'fondo', nome: 'fondo', p: null, g: (.085 - .035*notte)/(1 + alto/60)*(1 - .5*piove), vel: 1, taglio: notte > .5 ? 1500 : 5000});
       if (piove > .02) { L.push({k: 'pioggia', nome: 'pioggia', p: null, g: .20*Math.pow(piove, .8), vel: 1, taglio: 2500 + 6500*piove}); L.push({k: 'gocce', nome: 'gocce', p: null, g: .07*piove/(1 + alto/12), vel: 1, taglio: 6000}); }
       if (ora >= 6.5 && ora < 23.5) BAR.forEach((p, i) => agg('bar' + i, 'tazzine', p, .55*(ora < 11 || (ora > 17 && ora < 22) ? 1 : .7), 4, 34));
-      for (const a of AUTO) if (a.vivo && !(a.tPark > 0)) { const q = voce(a), v = a.v, sale = v > (a.vSuono ?? v) + .02; a.vSuono = v; a.carico = lerp(a.carico || 0, sale ? 1 : 0, .3); a.radio ??= a.bus || rnd() > .4 ? '' : rnd() < .5 ? 'radio1' : 'radio2';
+      for (const a of AUTO) if (a.vivo && !(a.tPark > 0) && !spenta(a)) { const q = voce(a), v = a.v, sale = v > (a.vSuono ?? v) + .02; a.vSuono = v; a.carico = lerp(a.carico || 0, sale ? 1 : 0, .3); a.radio ??= a.bus || rnd() > .4 ? '' : rnd() < .5 ? 'radio1' : 'radio2';
         agg(a, q.n, a.pos, .055*q.g*(.6 + .06*v + .45*a.carico), 3, 42, giri(v)/1500*q.k, 1500 + 260*v + 1600*a.carico);
         if (v > .6) agg(a.suonoG ||= {}, 'fruscio', a.pos, .12*q.f*Math.pow(v/8, 1.9)*(1 + .7*bagnato.value), 3, 55, (.72 + .034*v)*q.ff, 500 + 420*v + 3000*bagnato.value);
         if (a.radio) agg(a.suono ||= {}, a.radio, a.pos, .06, 3, 30); }
@@ -65367,6 +65373,80 @@ const vita = (() => {
     if (!suoni || !attiva || !audio || !audio.buf || document.hidden) return; const d = pos.distanceTo(camera.position); if (d > 160) return;
     const x = audio.ctx, s = x.createBufferSource(), g = x.createGain(); s.buffer = audio.buf; g.gain.value = .45*Math.pow(6/Math.max(6, d), .9); let n = g; if (x.createStereoPanner) { const q = x.createStereoPanner(); camera.getWorldDirection(v2); const a = Math.atan2(pos.x - camera.position.x, pos.z - camera.position.z) - Math.atan2(v2.x, v2.z); q.pan.value = -.7*Math.sin(a); g.connect(q); n = q; } s.connect(g); n.connect(x.destination); s.start(); return true;
   }
+  // --- vigile urbano (Cris, 28/12/2026): fa la ronda in piazza; ogni tanto un'auto si ferma sulle strisce o a ridosso di un incrocio, lui la raggiunge dal marciapiede,
+  // fischia due volte, l'auto rimette in moto e riparte. Persona, divisa e comportamento INVENTATI; nessuno stemma vero.
+  function suonoDa(pos, vol, rif) { const x = audio.ctx, g = x.createGain(), d = pos.distanceTo(camera.position); g.gain.value = vol*Math.pow(rif/Math.max(rif, d), 1.05); let n = g; if (x.createStereoPanner) { const q = x.createStereoPanner(); camera.getWorldDirection(v2); q.pan.value = -.7*Math.sin(Math.atan2(pos.x - camera.position.x, pos.z - camera.position.z) - Math.atan2(v2.x, v2.z)); g.connect(q); n = q; } n.connect(x.destination); return g; }
+  const siSente = (pos, d) => suoni && attiva && audio && audio.ctx.state === 'running' && !document.hidden && pos.distanceTo(camera.position) < d;
+  function fischio(pos, dur) {      // fischietto a pallina: due toni vicini che la pallina interrompe una trentina di volte al secondo, piu' un filo di soffio
+    VIGILE.fischi++; if (!siSente(pos, 170)) return; const x = audio.ctx, u = suonoDa(pos, .16, 6), e = x.createGain(), tr = x.createGain(), m = x.createOscillator(), mg = x.createGain(), t0 = x.currentTime;
+    e.gain.setValueAtTime(0, t0); e.gain.linearRampToValueAtTime(1, t0 + .025); e.gain.setValueAtTime(1, t0 + dur - .05); e.gain.linearRampToValueAtTime(0, t0 + dur); tr.gain.value = .62; m.frequency.value = 31; mg.gain.value = .38; m.connect(mg); mg.connect(tr.gain); tr.connect(e); e.connect(u); m.start(t0); m.stop(t0 + dur);
+    for (const [f, v] of [[2780, .6], [2965, .5], [5650, .07]]) { const o = x.createOscillator(), g = x.createGain(); o.frequency.setValueAtTime(f*.93, t0); o.frequency.exponentialRampToValueAtTime(f, t0 + .05); o.frequency.setValueAtTime(f, t0 + dur - .06); o.frequency.exponentialRampToValueAtTime(f*.9, t0 + dur); g.gain.value = v; o.connect(g); g.connect(tr); o.start(t0); o.stop(t0 + dur); }
+    const b = x.createBuffer(1, Math.ceil(x.sampleRate*dur), x.sampleRate), w = b.getChannelData(0); for (let i = 0; i < w.length; i++) w[i] = rnd()*2 - 1; const s = x.createBufferSource(), f = x.createBiquadFilter(), g = x.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = 3400; f.Q.value = 1.2; g.gain.value = .10; s.connect(f); f.connect(g); g.connect(e); s.start(t0);
+    setTimeout(() => u.disconnect(), dur*1000 + 300);
+  }
+  function avviamento(pos) {      // il motorino gira per circa mezzo secondo, poi il motore prende (da li' suona la registrazione al minimo)
+    if (!siSente(pos, 60)) return; const x = audio.ctx, u = suonoDa(pos, .10, 3), o = x.createOscillator(), f = x.createBiquadFilter(), e = x.createGain(), a = x.createGain(), m = x.createOscillator(), mg = x.createGain(), t0 = x.currentTime, D = .72;
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(150, t0); o.frequency.linearRampToValueAtTime(205, t0 + D); f.type = 'lowpass'; f.frequency.value = 1100; m.frequency.value = 11; mg.gain.value = .4; a.gain.value = .55; m.connect(mg); mg.connect(a.gain); e.gain.setValueAtTime(0, t0); e.gain.linearRampToValueAtTime(1, t0 + .03); e.gain.setValueAtTime(1, t0 + D - .08); e.gain.linearRampToValueAtTime(0, t0 + D);
+    o.connect(f); f.connect(a); a.connect(e); e.connect(u); for (const q of [o, m]) { q.start(t0); q.stop(t0 + D); } setTimeout(() => u.disconnect(), 1100);
+  }
+  function creaVigile(o) {
+    const q = GENTE && GENTE.find(g => g.m === 'Business_Male_01'), p = q ? creaVero(q) : creaPedone({pelle: 0xb9835f, sopra: 0x1b2440, sotto: 0x1b2440, capelli: 0x2a1e16, scarpe: 0x111111, h: 1.76});
+    const M = (c, x) => new THREE.MeshStandardMaterial({color: c, roughness: .6, envMapIntensity: .6, ...x}), bianco = M(0xeeeeea), blu = M(0x18213c), nero = M(0x0c0c0e, {roughness: .18, envMapIntensity: 1}), oro = M(0xc9a24a, {roughness: .35, metalness: .8});
+    let cima = 1.79, cz = .0, rx = .085, rz = .105, vita_ = {y: 1.02, x: .165, z: .12, cz: 0}, H = [0, 1.47, 0], B = [0, .93, 0], bocca = [0, 1.62, .11], raggi = null;
+    if (q) {      // misure prese dalla figura: testa, vita e bocca
+      const a = q.g.attributes.position; H = q.ossa[2]; B = q.ossa[0]; const est = (y0, y1, xm, zm = -9) => { const e = [9, -9, 9, -9]; for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i); if (y > y0 && y < y1 && Math.abs(x) < xm && z > zm) { e[0] = Math.min(e[0], x); e[1] = Math.max(e[1], x); e[2] = Math.min(e[2], z); e[3] = Math.max(e[3], z); } } return e; };
+      cima = 0; for (let i = 0; i < a.count; i++) cima = Math.max(cima, a.getY(i)); const t = est(cima - .10, cima - .05, .3); rx = (t[1] - t[0])/2; rz = (t[3] - t[2])/2; cz = (t[2] + t[3])/2; const v = est(1.03, 1.07, .19); vita_ = {y: 1.05, x: (v[1] - v[0])/2, z: (v[3] - v[2])/2, cz: (v[2] + v[3])/2}; raggi = Array(48).fill(0); for (let i = 0; i < a.count; i++) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i) - vita_.cz; if (y < 1.0 || y > 1.10 || Math.abs(x) > .20) continue; const k = Math.round(Math.atan2(z, x)/Math.PI*24 + 48) % 48, r = Math.hypot(x, z); for (const j of [-1, 0, 1]) raggi[(k + j + 48) % 48] = Math.max(raggi[(k + j + 48) % 48], r); }
+      for (let g = 0; g < 48; g++) if (!raggi[g]) raggi[g] = Math.max(raggi[(g + 1) % 48], raggi[(g + 47) % 48], raggi[(g + 2) % 48], raggi[(g + 46) % 48]) || Math.max(vita_.x, vita_.z); raggi = raggi.map((r, i) => .010 + (raggi[(i + 47) % 48] + 2*r + raggi[(i + 1) % 48])/4);
+      const b = est(cima - .225, cima - .195, .02); bocca = [0, cima - .212, b[3]];
+      const m = p.me.material = q.mat.clone(); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+        { vec2 k = vMapUv; vec3 d = diffuseColor.rgb; float l = dot(d, vec3(.3, .6, .1));
+          if (k.x < .574) { bool sotto = k.y > .83; bool mano = sotto && (k.x < .142 || k.x > .437);
+            if (mano) diffuseColor.rgb = vec3(.62) * (.70 + .9*l);                                        // guanti bianchi
+            else if (!sotto && l < .22 || sotto && d.r > d.g*1.6 + .01) diffuseColor.rgb = vec3(.020, .034, .088) * (.75 + 9.0*min(l, .10)); } }`); }; m.customProgramCacheKey = () => 'vigile'; }
+    const omb = m => { m.castShadow = m.receiveShadow = true; return m; }, giro = (P, mat, K = 40) => { const m = Maglia(); anelli(m, P.map(([y, a, b, z = 0]) => Array.from({length: K}, (_, i) => { const w = i/K*Math.PI*2, k = mat === bianco && K === 48 && raggi ? raggi[i] : 0; return k ? [k*Math.cos(w), y, z + k*Math.sin(w)] : [a*Math.cos(w), y, z + b*Math.sin(w)]; })), [1, 1, 1], null, [false, true]); return omb(new THREE.Mesh(geo(m), mat)); };
+    const c = new THREE.Group(), X = rx + .010, Z = rz + .010; c.position.set(0, cima - .092 - H[1], cz - H[2]); c.rotation.x = -.05;      // berretto: fascia blu, piatto bianco, visiera nera lucida
+    c.add(giro([[0, X, Z], [.040, X + .003, Z + .003]], blu)); c.add(giro([[.040, X + .002, Z + .002], [.056, X + .012, Z + .012, -.002], [.074, X + .026, Z + .026, .003], [.083, X + .023, Z + .023, .004], [.090, X*.6, Z*.6, .003], [.092, .01, .01, 0]], bianco)); c.add(giro([[.038, X + .005, Z + .005], [.043, X + .007, Z + .007], [.047, X + .004, Z + .004]], oro));
+    { const m = Maglia(), R = [0, .35, .7, 1].map(e => Array.from({length: 17}, (_, i) => { const w = Math.PI*(.5 + (i/16 - .5)*.86), l = .062*Math.sin(Math.PI*i/16)**.7; return [(X + l*e*.35)*Math.cos(w), .008 - .030*e*e - .012*e, Z*Math.sin(w) + l*e]; })); const P = [], I = []; R.forEach(r => r.forEach(v => P.push(...v))); for (let a = 0; a < 3; a++) for (let i = 0; i < 16; i++) { const k = a*17 + i; I.push(k, k + 17, k + 1, k + 1, k + 17, k + 18); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const n = nero.clone(); n.side = THREE.DoubleSide; c.add(omb(new THREE.Mesh(g, n))); }
+    { const f = new THREE.Mesh(new THREE.SphereGeometry(.015, 14, 10), oro); f.scale.set(1, 1.2, .35); f.position.set(0, .064, Z + .022); c.add(f); } p.os[2].add(c);
+    const w = giro([[-.024, vita_.x + .012, vita_.z + .012], [.024, vita_.x + .012, vita_.z + .012]], bianco, 48); w.position.set(0, vita_.y - B[1], vita_.cz - B[2]); const fib = omb(new THREE.Mesh(new THREE.BoxGeometry(.052, .042, .008), oro)); fib.position.set(0, 0, (raggi ? raggi[12] : vita_.z + .010) + .003); w.add(fib); p.os[0].add(w);
+    const fi = new THREE.Group(), co = omb(new THREE.Mesh(new THREE.CylinderGeometry(.0105, .0105, .018, 18).rotateZ(Math.PI/2), M(0xd4d7da, {roughness: .25, metalness: .9}))), be = omb(new THREE.Mesh(new THREE.BoxGeometry(.014, .008, .030), co.material)); co.position.set(0, -.004, .032); be.position.z = .012; fi.add(co, be); fi.position.set(bocca[0] - H[0], bocca[1] - H[1], bocca[2] - H[2] + .004); fi.visible = false; p.os[2].add(fi);
+    const ro = percorso({nome: 'ronda', p: o.ronda}), posti = o.posti.map((k, i) => ({...k, per: percorso({nome: 'posto' + i, p: k.p})})); Object.assign(p, {vivo: true, ruolo: 'vigile', seme: 3.1, eta: 0, v: 0, foga: 0}); p.gr.visible = true;
+    VIGILE = {v: p, ro, posti, s: rnd()*ro.lung, stato: 'ronda', t: tra(35, 60), pausa: 0, tP: tra(10, 20), fi, fischi: 0, fermate: 0, auto: null, posto: null, tm: 0}; su(ro, VIGILE.s, p.pos);
+  }
+  // sceglie un'auto in arrivo e il punto dove si fermera'
+  function fermaAuto(subito) {
+    const V = VIGILE; if (!V || V.auto || V.stato !== 'ronda') return false; const L = [];
+    for (const q of V.posti) for (const a of AUTO) { if (!a.vivo || a.bus || a.vig || a.per.nome !== q.via || a.sp) continue; const d = q.s - a.s; if (d < 16 + a.v*a.v/2.4 || d > (subito ? 400 : 120)) continue; if (SCUOLA && AUTO.some(b => b.bus && b.vivo && b.pos.distanceTo(a.pos) < 60)) continue; L.push([a, q]); }
+    if (!L.length) return false; const [a, q] = L[Math.floor(rnd()*L.length)]; a.vig = {s: q.s, ok: false, t: 0, av: 0}; V.auto = a; V.posto = q; V.tm = 0; return true;
+  }
+  function vaLungo(V, per, s, verso, vmax, dt) {      // un passo lungo un cammino; restituisce la nuova ascissa
+    const p = V.v; p.eta += dt; p.v += Math.max(-3*dt, Math.min(1.6*dt, vmax - p.v)); s += verso*p.v*dt; if (per === V.ro) s = (s + per.lung) % per.lung; else s = Math.max(0, Math.min(per.lung, s));
+    su(per, s, v1); const f = per === V.ro ? (s + verso*.7 + per.lung) % per.lung : s + verso*.7; su(per, f, v2); const dx = v2.x - v1.x, dz = v2.z - v1.z; p.pos.lerp(v1, Math.min(1, dt*7)); if (dx*dx + dz*dz > .01) gira(p, Math.atan2(dx, dz), dt); posa(p, dt); return s;
+  }
+  function muoviVigile(dt) {
+    const V = VIGILE; if (!V) return; const p = V.v, a = V.auto, turno = ora >= 7.5 && ora < 21.5; p.vivo = p.gr.visible;
+    if (!turno && V.stato === 'ronda' && !a) { if (p.gr.visible && !inVista(p.pos, 60)) p.gr.visible = false; if (!p.gr.visible) return; } else if (!p.gr.visible) { if (inVista(p.pos, 60)) return; p.gr.visible = p.vivo = true; }
+    if (a && (!a.vivo || a.vig === null || !a.vig)) { V.auto = null; if (V.stato !== 'ronda' && V.stato !== 'torna') V.stato = V.stato === 'raggiunge' ? 'ronda' : 'torna'; }
+    if (a && a.vig && !a.vig.ok && a.vig.t > 150) a.vig.ok = true;      // non resta mai bloccata
+    V.tm += dt; V.fi.visible = false;
+    if (V.stato === 'ronda') {
+      if (!V.auto && turno && (V.t -= dt) <= 0) { if (fermaAuto()) V.t = tra(90, 170); else V.t = 2; }
+      if (V.auto && V.auto.vig && V.auto.vig.t > 3) { V.stato = 'raggiunge'; V.pausa = 0; const m = V.ro.s[V.posto.k], L = V.ro.lung, d = ((m - V.s) % L + L) % L; V.verso = d < L/2 ? 1 : -1; V.meta = m; return; }
+      if (V.pausa > 0) { V.pausa -= dt; p.v = 0; p.eta += dt; posaFerma(p, dt, 0, false, .95*Math.sin(p.eta*.7)); return; }
+      if ((V.tP -= dt) <= 0) { V.tP = tra(12, 26); V.pausa = tra(3, 6); } V.s = vaLungo(V, V.ro, V.s, 1, .95, dt);
+    } else if (V.stato === 'raggiunge') {
+      const L = V.ro.lung, d = Math.abs(((V.meta - V.s) % L + L*1.5) % L - L/2); if (d < .25) { V.stato = 'va'; V.sp = 0; } else V.s = vaLungo(V, V.ro, V.s, V.verso, 1.45, dt);
+    } else if (V.stato === 'va') {
+      if (V.sp >= V.posto.per.lung - .02) { V.stato = 'fischia'; V.tm = 0; V.colpi = 0; p.v = 0; } else V.sp = vaLungo(V, V.posto.per, V.sp, 1, 1.35, dt);
+    } else if (V.stato === 'fischia' || V.stato === 'guarda') {
+      p.v = 0; p.eta += dt; if (a) gira(p, Math.atan2(a.pos.x - p.pos.x, a.pos.z - p.pos.z), dt); posaFerma(p, dt, 0, false, 0); p.gr.updateMatrixWorld(true); const t = V.tm, f = V.stato === 'fischia', su_ = f ? smooth(.3, .9, t) : 1 - smooth(0, .7, t), om = OMBRELLI.get(p), mn = om && om.visible ? 1 : 0;
+      if (su_ > .01) { V.fi.visible = su_ > .5; polso(p, mn, V_.p2); V.fi.getWorldPosition(v1); v1.addScaledVector(V_.f.set(mn ? .035 : -.035, -.075, .075).applyQuaternion(p.gr.quaternion), 1); v1.lerp(V_.p2, 1 - su_); arto(p, 3 + mn, 5 + mn, 13 + mn, v1, mn ? .9 : -.9, -1, .1, -1.9); }      // la mano destra porta (sotto la pioggia la sinistra: l'altra tiene l'ombrello) il fischietto alla bocca
+      const braccio = f ? smooth(1.5, 2.1, t) : 1 - smooth(1.6, 2.4, t); if (braccio > .01 && !mn) { const k = Math.sin(t*5.2), o = p.os; o[4].rotation.set(lerp(o[4].rotation.x, -1.35 + .10*k, braccio), 0, lerp(o[4].rotation.z, .32 + .38*k, braccio)); o[6].rotation.set(lerp(o[6].rotation.x, -.42 - .30*k, braccio), 0, 0); o[14].rotation.set(-.1, 0, 0); }      // con l'altra fa segno di circolare
+      if (f) { if (V.colpi === 0 && t > 1.1) { V.colpi = 1; fischio(p.pos, .95); } if (V.colpi === 1 && t > 2.5) { V.colpi = 2; fischio(p.pos, .35); } if (V.colpi === 2 && t > 3.05) { V.colpi = 3; fischio(p.pos, .45); }
+        if (V.colpi === 3 && t > 4.0) { if (a && a.vig) { a.vig.ok = true; a.vig.av = 0; avviamento(a.pos); V.fermate++; } V.stato = 'guarda'; V.tm = 0; } }
+      else if (t > 5 && (!V.auto || t > 14 || V.auto.pos.distanceTo(p.pos) > 16)) { V.auto = null; V.stato = 'torna'; }
+    } else if (V.stato === 'torna') { if (V.sp <= .02) { V.stato = 'ronda'; V.s = V.ro.s[V.posto.k]; } else V.sp = vaLungo(V, V.posto.per, V.sp, -1, 1.0, dt); }
+  }
   function passo(dt) {
     const m = max(), at = attivita(), nA = AUTO.filter(a => a.vivo && !a.bus && !(a.tPark > 0)).length, nP = PED.filter(a => a.vivo && a.ruolo === 'passa').length;
     tAuto -= dt; if (tAuto <= 0) tAuto = nA < m.auto && parteAuto() ? tra(9, 24)/at : 1.5;
@@ -65385,7 +65465,7 @@ const vita = (() => {
     for (const n of SCUOLA ? [...NEGOZI, SCUOLA.porta] : NEGOZI) { n.ap += (n.vuole - n.ap)*(1 - Math.exp(-dt*4)); n.gr.visible = n.ap > .02; n.anta.rotation.y = 1.45*n.ap; }
     for (const p of PED) if (p.vivo && !p.capo && !p.fermo) muoviPed(p, dt);
     for (const p of PED) if (p.vivo && p.capo && !p.fermo) { if (!p.capo.vivo) p.capo = null; muoviPed(p, dt); }
-    muoviGiochi(dt); muoviGelati(dt);      // dopo le pose: chi passeggia col cono lo tiene in mano
+    muoviVigile(dt); muoviGiochi(dt); muoviGelati(dt);      // dopo le pose: chi passeggia col cono lo tiene in mano
   }
   function vista() { camera.updateMatrixWorld(); frus.setFromProjectionMatrix(mPV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); }
   return {
@@ -65400,6 +65480,7 @@ const vita = (() => {
       (dati.panche || []).forEach(b => PANCHE.push({p: b.p, pos: new THREE.Vector3(b.p[0], b.p[2], -b.p[1]), vie: b.vie.map((p, i) => percorso({nome: 'panca' + i, p}))})); (dati.negozi || []).forEach(o => NEGOZI.push(creaNegozio(o))); (dati.soste || []).forEach(o => soste.push({...o, occ: null, mete: (o.mete || []).map((m, i) => ({...m, per: percorso({nome: 'sosta' + i, p: m.p})}))}));
       if (dati.scuolabus) { const o = dati.scuolabus, per = strade.find(q => q.nome === o.via); SCUOLA = {per, o: {...o, occ: null}, via: percorso({nome: 'scuola', p: o.p}), porta: creaNegozio({nome: 'scuola', porta: o.porta, vie: [o.p]}), L: []}; AUTO.push(creaBus()); const G_ = genteDi('scuola'); BIMBI.forEach((q, i) => PED.push(creaBimbo({...q, vero: G_[i]}))); }
       if (dati.lupini) creaLupini(dati.lupini); if (dati.gelati) { creaGelati(dati.gelati); const G_ = [...genteDi('ragazzo'), ...genteDi('bambino')]; RAGAZZI.forEach((q, i) => PED.push(creaRagazzo({...q, vero: G_[i]}))); }
+      if (dati.vigile) creaVigile(dati.vigile);
       creaGiochi(); if (tempoDaGiochi()) for (const G of GIOCHI) if (qualita === 'alta' || G !== GIOCHI[3]) iniziaGioco(G, true);
       { const B = PANCHE.slice().sort((a, b) => a.pos.distanceTo(camera.position) + (inVista(a.pos, 60) ? 0 : 40) - b.pos.distanceTo(camera.position) - (inVista(b.pos, 60) ? 0 : 40)); for (const b of B) if (GRUPPI.length < max().gruppi - 1 && !b.g && !GIOCHI.some(G => G.banco === b)) nuovoGruppo(true, b); }      // all'apertura i gruppi sono gia' alle panchine, prima quelle davanti a chi entra
       nuovoCliente(true);
@@ -65413,11 +65494,12 @@ const vita = (() => {
     // il visitatore non attraversa persone e auto; puo' sempre allontanarsene
     blocca(pos, d) { if (!attiva) return false; const nx = pos.x + d.x*.3, nz = pos.z + d.z*.3, tocca = (x, z, r) => Math.hypot(nx - x, nz - z) < r && Math.hypot(pos.x - x, pos.z - z) > Math.hypot(nx - x, nz - z);
       for (const p of PED) if (p.vivo && p.gr.visible && tocca(p.pos.x, p.pos.z, .5)) return true;
+      if (VIGILE && VIGILE.v.gr.visible && tocca(VIGILE.v.pos.x, VIGILE.v.pos.z, .5)) return true;
       if (LUPINI && LUPINI.G.visible) { const {v, G, vd} = LUPINI; if (tocca(v.pos.x, v.pos.z, .5)) return true; for (const k of [-1.1, -.6, -.1]) if (tocca(G.position.x + vd.x*k, G.position.z + vd.z*k, .55)) return true; }
       if (GELATI && GELATI.G.visible) { const {v, G} = GELATI; if (tocca(v.pos.x, v.pos.z, .5)) return true; G.worldToLocal(v1.set(nx, G.position.y, nz)); if (Math.abs(v1.x) < 1.12 && v1.z > -2.2 && v1.z < 1.75 && tocca(G.position.x, G.position.z, 9)) return true; }
       for (const a of AUTO) if (a.vivo) for (const t of [-.33, 0, .33]) if (tocca(a.pos.x + a.dir.x*a.L*t, a.pos.z + a.dir.z*a.L*t, 1.15)) return true;
       return false; },
-    AUTO, PED, GIOCHI, cade, strade, sentieri, PANCHE, NEGOZI, soste, GRUPPI, CLIENTI, AUTISTI, nuovoGruppo, scendeAutista, nuovoCliente, parteBus, get SCUOLA() { return SCUOLA; }, get LUPINI() { return LUPINI; }, nuovoLupini, get GELATI() { return GELATI; }, nuovoGelati, richiamo, get audio() { return audio; }, get suoni() { return suoni; }, set suoni(v) { suoni = v; },
+    AUTO, PED, GIOCHI, cade, strade, sentieri, PANCHE, NEGOZI, soste, GRUPPI, CLIENTI, AUTISTI, nuovoGruppo, scendeAutista, nuovoCliente, parteBus, get SCUOLA() { return SCUOLA; }, get LUPINI() { return LUPINI; }, nuovoLupini, get GELATI() { return GELATI; }, nuovoGelati, get VIGILE() { return VIGILE; }, fermaAuto, richiamo, get audio() { return audio; }, get suoni() { return suoni; }, set suoni(v) { suoni = v; },
     conti: () => ({gruppi: GRUPPI.map(g => [g.stato, g.L.length, g.b.p.slice(0, 2)]), clienti: CLIENTI.map(c => [c.stato, c.n.nome, c.p.sacchi.length]), soste: AUTO.filter(a => a.vivo && a.sp).map(a => [a.per.nome, a.sp.s, +a.s.toFixed(1), a.tPark ? 'ferma' : a.sp.fatto ? 'riparte' : 'arriva']), soste_fatte, corse, scolari, a_scuola: SCUOLA ? SCUOLA.L.map(p => p.fase_) : [], entrati, usciti, scesi, risaliti, incontri, autisti: AUTISTI.map(u => [u.stato, u.m.tipo, u.c ? u.c.stato : ''])}), parteAuto, parteePed, passati, muoviAuto, muoviPed,
     stato: () => ({pronta, attiva, auto: AUTO.filter(a => a.vivo).map(a => ({via: a.per?.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), pedoni: PED.filter(a => a.vivo).map(a => ({via: a.per?.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), passati: {...passati}})
   };
