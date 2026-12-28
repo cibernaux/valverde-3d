@@ -62652,9 +62652,10 @@ return { SMAAPass };
 })();
 
 
-const REVISIONE = 48;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 49;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
+const MODELLO_TEL = [1, 2, 3, 4, 5].map(i => `modello_tel/parte_${i}.glb`);      // telefoni: stessa geometria, texture a meta' lato
 const MODELLO_PESO = 196100000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
 const LAT = 37.579, LON = 15.125;         // Valverde (CT)
 
@@ -62672,6 +62673,16 @@ const { mergeGeometries } = __m_lib_addons_utils_BufferGeometryUtils_js;
 const $ = id => document.getElementById(id);
 const stato = $('stato'), barra = $('barra').firstElementChild;
 const TOUCH = matchMedia('(pointer:coarse)').matches;
+// ---------- telefoni e tavolette (Cris, 28/12/2026: finito lo scaricamento Chrome e Safari si chiudevano). Il modello intero occupa oltre 2 GB: qui se ne carica una versione con le immagini a meta' lato,
+// un file alla volta, e si liberano le copie in memoria centrale. TEL: 0 modello intero, 1 leggero, 2 minimo. Se la volta prima la pagina e' morta durante l'avvio si scende da soli al minimo.
+const AVVIO = {k: 'valverde_avvio', leggi() { try { return JSON.parse(localStorage.getItem(this.k)) || {}; } catch { return {}; } }, scrivi(o) { try { localStorage.setItem(this.k, JSON.stringify(o)); } catch {} }};
+const TEL = (() => {
+  const chiesto = new URLSearchParams(location.search).get('modello'); if (chiesto) return {intero: 0, leggero: 1, minimo: 2}[chiesto] ?? 1;
+  if (!TOUCH) return 0;
+  const p = AVVIO.leggi(), l = p.aperto ? 2 : p.liv === 2 && Date.now() - (p.quando || 0) < 7*864e5 ? 2 : 1; AVVIO.scrivi({liv: l, aperto: true, quando: p.liv === 2 && l === 2 && !p.aperto ? p.quando : Date.now()}); return l; })();
+const avvioRiuscito = () => { if (TOUCH && TEL) { const p = AVVIO.leggi(); if (p.aperto) AVVIO.scrivi({...p, aperto: false}); } };
+addEventListener('pagehide', avvioRiuscito); document.addEventListener('visibilitychange', () => { if (document.hidden) avvioRiuscito(); });      // chiusa dalla persona: non e' un blocco
+const leggero = u => TEL ? 'leggeri/' + u.split('/').pop() : u;
 
 // ---------- renderer, scena, camera
 const renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
@@ -62685,6 +62696,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 renderer.domElement.addEventListener('webglcontextlost', e => {
   e.preventDefault();
+  if (TEL) { stato.textContent = 'Il telefono ha esaurito la memoria grafica: ricarico la versione minima.'; if (TEL < 2) { AVVIO.scrivi({liv: 2, aperto: false, quando: Date.now()}); setTimeout(() => location.reload(), 1500); } $('entra').disabled = true; return; }
   stato.textContent = 'Contesto grafico perso: attendere il ripristino o ricaricare la pagina.';
   $('entra').disabled = true;
   $('diag').textContent += 'ERRORE contesto WebGL perso\n';
@@ -63592,7 +63604,7 @@ const percorribili = [];   // superfici calpestabili (gradini, rampa del Municip
 // Ogni fonte è un url, oppure una lista di url: GLB completi in cui è diviso il modello
 // (dati/dividi_glb.py), perché un file dell'artifact non può superare 32 MiB.
 async function apri(u) { const r = await fetch(rev(u)); if (!r.ok) throw new Error(u + ': ' + r.status); return r; }
-async function scarica(fonti, peso) {
+async function scarica(fonti, peso, uno = null) {      // uno: sui telefoni ogni file si apre appena arrivato e si lascia andare, prima di leggere il successivo
   let risposte = null, err = null;
   for (const f of fonti) {
     try { risposte = await Promise.all([].concat(f).map(apri)); break; }
@@ -63604,12 +63616,17 @@ async function scarica(fonti, peso) {
   const mostra = () => { barra.style.width = Math.min(100, ric/(tot || peso)*100).toFixed(1) + '%';
     stato.textContent = `Piazza del Santuario · scaricati ${(ric/1048576).toFixed(1)}${tot ? ' di ' + (tot/1048576).toFixed(1) : ''} MB`; };
   const unisci = (f, n) => { const b = new Uint8Array(n); let o = 0; for (const p of f.parti) { const q = p.subarray(0, n - o); b.set(q, o); o += q.length; if (o >= n) break; } return b; };
-  return Promise.all(letti.map(async f => {
+  const tutto = async f => {
     for (;;) { const {done, value} = await f.rd.read(); if (done) break; f.parti.push(value); ric += value.length; f.l += value.length;
       if (!f.tot && f.l >= 12) { f.tot = new DataView(unisci(f, 12).buffer).getUint32(8, true); if (letti.every(g => g.tot)) tot = letti.reduce((a, g) => a + g.tot, 0); }
       mostra(); }
     const b = unisci(f, f.l); f.parti = []; return b.buffer;
-  }));
+  };
+  if (!uno) return Promise.all(letti.map(tutto));
+  const esiti = [];
+  for (const f of letti) { const {value} = await f.rd.read(); f.parti.push(value); f.l = value.length; ric += f.l; f.tot = new DataView(unisci(f, 12).buffer).getUint32(8, true); tot += f.tot; }
+  for (const f of letti) esiti.push(await uno(await tutto(f)));
+  return esiti;
 }
 
 // ---------- chiome a ciuffi di foglie (texture generate, natura/*.png)
@@ -63788,26 +63805,38 @@ function unisciTexture(parti) {
     t.source = s.source; t.mipmaps = s.mipmaps; t.format = s.format; t.type = s.type; }
   for (const i of doppie) i.close();
 }
+// Telefoni: caricate nella memoria grafica, le copie di immagini, normali e coordinate non servono piu'. Posizioni e indici restano per muri e gradini.
+function alleggerisci(parti) {
+  const viste = new Set();
+  const liberaTex = t => { if (!t || !t.isTexture || viste.has(t)) return; viste.add(t); if (t.isCompressedTexture) t.onUpdate = () => { t.mipmaps = t.mipmaps.map(m => ({data: null, width: m.width, height: m.height})); t.onUpdate = null; }; };
+  for (const p of parti) p.scene.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) for (const k in m) liberaTex(m[k]); });
+  const dati = (o, k) => { const a = o.geometry.attributes[k]; return a && (a.isInterleavedBufferAttribute ? a.data : a); };
+  const giro = () => { if (!passi.pronti) return void setTimeout(giro, 500);      // prima i muri si cercano con un raggio che legge anche le normali
+    scene.traverse(o => { if (o.isMesh && o.userData.parte && !percorribili.includes(o)) for (const k of ['normal', 'uv', 'uv1']) { const a = dati(o, k); if (a && a.array.length && a.usata) a.array = new a.array.constructor(0); } }); };
+  for (const p of parti) p.scene.traverse(o => { if (o.isMesh) { o.userData.parte = true; for (const k of ['normal', 'uv', 'uv1']) { const a = dati(o, k); if (a) a.onUpload(() => { a.usata = true; if (passi.pronti && !percorribili.includes(o)) a.array = new a.array.constructor(0); }); } } });
+  setTimeout(giro, 4000); setTimeout(giro, 15000); setTimeout(giro, 40000);
+}
 // Il modello usa geometria Meshopt e texture KTX2, che restano compresse anche nella memoria video (tools/comprimi_modello.py). I lettori si scaricano insieme al modello.
 async function preparaLettore() {
   const [{creaKTX2Loader}, {MeshoptDecoder}] = await Promise.all([import('./lib/formato/KTX2Loader.js'), import('./lib/formato/meshopt_decoder.module.js')]);
-  const K = creaKTX2Loader(THREE), k = new K().setTranscoderPath('lib/formato/basis/').setWorkerLimit(Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1))).detectSupport(renderer);
+  const K = creaKTX2Loader(THREE), k = new K().setTranscoderPath('lib/formato/basis/').setWorkerLimit(TEL ? 1 : Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1))).detectSupport(renderer);
   return {gl: () => new GLTFLoader().setKTX2Loader(k).setMeshoptDecoder(MeshoptDecoder), chiudi: () => k.dispose()};
 }
 let pronto = false;
 try {
   const lettore = preparaLettore(); lettore.catch(() => {});      // l'errore si legge sotto, quando serve
-  const [file, ter, inserti] = await Promise.all([scarica(MODELLO_URL, MODELLO_PESO), apri('terreno.json').then(r => r.json()), apri('pavimento-inserti.json').then(r => r.json())]);
+  const [file, ter, inserti] = await Promise.all([TEL ? scarica([MODELLO_TEL, ...MODELLO_URL], MODELLO_PESO, async b => (await lettore).gl().parseAsync(b, '')) : scarica(MODELLO_URL, MODELLO_PESO), apri('terreno.json').then(r => r.json()), apri('pavimento-inserti.json').then(r => r.json())]);
   validaTerreno(ter);
   H = {n: ter.n, passo: ter.passo_m, lato: ter.lato_m, q: Float32Array.from(ter.quote)};
   const {gl, chiudi} = await lettore;
-  const parti = await Promise.all(file.map(b => gl().parseAsync(b, '')));
+  const parti = TEL ? file : await Promise.all(file.map(b => gl().parseAsync(b, '')));
   chiudi();
   const gltf = parti[0];   // gli extras sono uguali in tutte le parti
   unisciTexture(parti);
   for (const p of parti) { sistemaMateriali(p.scene); scene.add(p.scene); }
   creaCampagna();
   creaInsertiQuadrati(inserti);
+  if (TEL) alleggerisci(parti);
   barra.style.width = '100%';
   const ex = gltf.parser.json.extras || {};
   vetriPronti = fetch(rev('luci_case.json')).then(r => r.ok ? r.json() : null).then(j => { if (!j) return; creaLuciCase(j.vetri); serrande.elenco = j.serrande || []; creaLampade(j.lampade || []); }).catch(e => console.warn('luci delle case', e));
@@ -63816,8 +63845,9 @@ try {
   onResize();
   $('entra').disabled = false; $('hud').classList.remove('carica');
   pronto = true;
+  if (TEL) { stato.textContent += TEL > 1 ? ' · versione minima per telefono' : ' · versione per telefono'; setTimeout(avvioRiuscito, 30000); }
   setTimeout(() => passi.prepara().catch(e => console.warn('gradini', e)), 0);
-  fetch(rev('piante.json')).then(r => r.ok ? r.json() : null).then(j => j && creaPiante(j.piante)).catch(e => console.warn('piante non caricate', e));
+  fetch(rev('piante.json')).then(r => r.ok ? r.json() : null).then(j => j && TEL < 2 && creaPiante(j.piante)).catch(e => console.warn('piante non caricate', e));
   fetch(rev('alberi.json')).then(r => r.ok ? r.json() : null).then(j => { if (j && j.alberi && j.alberi.length) creaAlberi(j.alberi); }).catch(() => {});
 } catch (e) {
   stato.textContent = 'Errore nel caricamento del modello: ' + e.message;
@@ -63940,11 +63970,12 @@ function creaAlberi(dati) {
 const ALB_MODELLI = [{f: 'tree_small_02', H: 4.67, W: 3.6}, {f: 'island_tree_02', H: 3.44, W: 4.1}, {f: 'island_tree_03', H: 2.58, W: 2.95}, {f: 'jacaranda_tree', H: 19.56, W: 21}, {f: 'fir_tree_01', H: 19.22, W: 7.0}];
 let aggiornaAlberiVicini = () => {};
 async function alberiRealistici(REG, tr) {
+  if (TEL > 1) return;
   const zero = new Float32Array(16);
   let pronti;
   try {
     const gl = new GLTFLoader();
-    pronti = await Promise.all(ALB_MODELLI.map(m => gl.loadAsync(`natura/alberi/${m.f}.glb`)));
+    pronti = await Promise.all(ALB_MODELLI.map(m => gl.loadAsync(leggero(`natura/alberi/${m.f}.glb`))));
   } catch (e) { console.warn('alberi realistici non caricati', e); return; }
   const CAP = [28, 28, 28, 10, 8];
   const varianti = pronti.map((g, vi) => {
@@ -64000,7 +64031,7 @@ async function creaPiante(elenco) {
   await Promise.all([...tipi].map(async ([k, L]) => {
     const due = LIV[k.split('_')[0]], file = due ? ['v', 'l'] : ['v'];
     const livelli = await Promise.all(file.map(async f => {
-      const parti = [], g = await gl.loadAsync(`natura/piante/${k}_${f}.glb`);
+      const parti = [], g = await gl.loadAsync(leggero(`natura/piante/${k}_${f}.glb`));
       g.scene.traverse(o => {
         if (!o.isMesh) return;
         const m = o.material; m.side = THREE.DoubleSide; m.metalness = 0; m.roughness = 0.8; m.envMapIntensity = 0.5; if (m.map) m.map.anisotropy = 4;
@@ -64171,8 +64202,8 @@ function creaComposer() {
 function impostaQualita(q) {
   qualita = q;
   const alta = q === 'alta';
-  renderer.setPixelRatio(alta ? Math.min(devicePixelRatio, 1.5) : ridotta ? 0.75 : 1);
-  const ms = alta ? 4096 : ridotta ? 512 : 1024;
+  renderer.setPixelRatio(alta ? Math.min(devicePixelRatio, TEL ? 1.25 : 1.5) : ridotta ? 0.75 : 1);
+  const ms = alta ? TEL ? 2048 : 4096 : ridotta ? 512 : 1024;
   DET.value = alta ? 1 : 0;
   if (sole.shadow.mapSize.x !== ms) { sole.shadow.mapSize.set(ms, ms); if (sole.shadow.map) { sole.shadow.map.dispose(); sole.shadow.map = null; } }
   if (alta && !composer) creaComposer();
@@ -64180,7 +64211,7 @@ function impostaQualita(q) {
   $('qualita').textContent = 'Qualità: ' + q;
   $('qualita').setAttribute('aria-pressed', alta ? 'true' : 'false');
 }
-$('qualita').onclick = () => { autoFatto = sceltaQualita = true; ridotta = false; campioniAlta = 4; if (levigata) levigata.imposta(4); if (cinema) cinema.imposta(TOUCH ? 1 : 2); impostaQualita(qualita === 'alta' ? 'bassa' : 'alta'); };
+$('qualita').onclick = () => { autoFatto = sceltaQualita = true; ridotta = false; campioniAlta = TEL ? 2 : 4; if (levigata) levigata.imposta(campioniAlta); if (cinema) cinema.imposta(TOUCH ? 1 : 2); impostaQualita(qualita === 'alta' ? 'bassa' : 'alta'); };
 
 // ---------- ombre: riquadro che segue la camera, agganciato ai texel (niente tremolio)
 const lightM = new THREE.Matrix4(), lightMi = new THREE.Matrix4(), cen = new THREE.Vector3(), fw = new THREE.Vector3();
@@ -64483,6 +64514,7 @@ const vita = (() => {
   // persone vere e proprie: Microsoft Rocketbox (MIT), scelte per Cris il 27/12/2026 e ridotte alle stesse 15 ossa da tools/prepara_persone.py. Se il file non arriva restano le figure di sopra
   let GENTE = null; const VICINI = [];
   async function caricaGente() {
+    if (TEL > 1) return;      // versione minima: restano le figure semplici
     const l = await preparaLettore();
     try {
       const q = await l.gl().loadAsync(rev('modello/persone.glb')), J = q.parser.json, x = J.extras, geo_ = {}, qui = new THREE.Vector3();
@@ -64647,7 +64679,7 @@ const vita = (() => {
     mAuto ||= materialiAuto(); const f = BUS, gr = new THREE.Group(), stop = mAuto.st.clone(), porta = new THREE.Group(), vano = new THREE.Object3D(), ruote = f.ax.map(z => { const o = new THREE.Group(); o.position.set(0, f.r, z); gr.add(o); return o; }), frecce = [new THREE.Group(), new THREE.Group()];
     mAuto.fr ||= new THREE.MeshStandardMaterial({color: 0xff8a10, emissive: 0xff7a00, emissiveIntensity: 2.4});
     for (const o of frecce) o.visible = false; gr.add(porta, vano, ...frecce);
-    new GLTFLoader().load(rev('modello/scuolabus.glb'), q => {
+    new GLTFLoader().load(rev(leggero('modello/scuolabus.glb')), q => {
       const giallo = new THREE.MeshPhysicalMaterial({color: 0xf2a900, roughness: .42, clearcoat: .7, clearcoatRoughness: .1, envMapIntensity: .8, side: THREE.DoubleSide});
       const dove = {corpo: gr, fari: gr, stop: gr, porta, ruote_dietro: ruote[0], ruote_davanti: ruote[1], frecce_s: frecce[0], frecce_d: frecce[1]}, L = []; q.scene.traverse(m => { if (m.isMesh) L.push(m); });
       for (const m of L) { let n = m; while (n && !dove[n.name]) n = n.parent; if (!n) continue; const nome = n.name, mat = m.material.name;
@@ -64974,7 +65006,7 @@ const vita = (() => {
     const M = (c, x) => new THREE.MeshStandardMaterial({color: c, roughness: .45, envMapIntensity: .7, ...x}), G = new THREE.Group(), e = o.e, u = new THREE.Vector3(e[0], 0, -e[1]), v = new THREE.Vector3(-e[1], 0, -e[0]);
     const P = k => new THREE.Vector3(o[k][0], o[k][2], -o[k][1]); G.position.copy(P('vespa')); G.rotation.set(0, Math.atan2(v.x, v.z), 0, 'YXZ'); G.name = 'Vespa_lupini'; g_.add(G);
     const omb = m => { m.castShadow = m.receiveShadow = true; return m; }, HS = .80;      // quota della sella
-    new GLTFLoader().load(rev('modello/vespa.glb'), q => { q.scene.traverse(m => { if (m.isMesh) { omb(m); m.material.envMapIntensity = .45; if (m.material.transparent) m.castShadow = false; } }); q.scene.rotation.y = Math.PI; q.scene.position.z = -.61; G.add(q.scene); }, undefined, () => console.warn('Vespa non caricata'));
+    new GLTFLoader().load(rev(leggero('modello/vespa.glb')), q => { q.scene.traverse(m => { if (m.isMesh) { omb(m); m.material.envMapIntensity = .45; if (m.material.transparent) m.castShadow = false; } }); q.scene.rotation.y = Math.PI; q.scene.position.z = -.61; G.add(q.scene); }, undefined, () => console.warn('Vespa non caricata'));
     // contenitori bassi: lato lungo di traverso alla sella (asse x della Vespa)
     const W = .40, Z = .225, H = .085, sp = .006, r = [0xf2f3f0, 0x3f7fb5].map(c => M(c, {side: THREE.DoubleSide})), pal = M(0xc9352b, {side: THREE.DoubleSide});
     // Il lupino (Lupinus albus): disco schiacciato fra il tondo e il quadrato, 12-14 mm, fossetta al centro e ilo sul bordo; buccia liscia, bagnata dalla salamoia
@@ -65294,7 +65326,7 @@ const vita = (() => {
   function creaApe50() {
     const S = 100.95, N_ = -2.82, w = (a, n) => [-159.208 + .55224*a + .83368*n, -(203.394 - .83368*a + .55224*n)], y = (a, n) => { const [x, z] = w(S + a, N_ + n); return quota(x, z) + .05; }, a = y(.84, 0), d = y(-.77, 0), G = new THREE.Group(), [x, z] = w(S, N_);
     G.position.set(x, lerp(d, a, .77/1.61), z);      /* l'asfalto sta 5 cm sopra il terreno */ G.rotation.set(-Math.atan2(a - d, 1.61), Math.atan2(.55224, .83368), Math.atan2(y(-.77, .5) - y(-.77, -.5), 1), 'YXZ'); G.name = 'Ape_50'; g_.add(G); APE50 = {G};
-    new GLTFLoader().load(rev('modello/ape50.glb'), q => { q.scene.traverse(m => { if (m.isMesh) { m.castShadow = !m.material.transparent; m.receiveShadow = true; m.material.envMapIntensity = .7; } }); G.add(q.scene); APE50.pronta = true; }, undefined, () => console.warn('Ape 50 non caricata'));
+    new GLTFLoader().load(rev(leggero('modello/ape50.glb')), q => { q.scene.traverse(m => { if (m.isMesh) { m.castShadow = !m.material.transparent; m.receiveShadow = true; m.material.envMapIntensity = .7; } }); G.add(q.scene); APE50.pronta = true; }, undefined, () => console.warn('Ape 50 non caricata'));
   }
   // --- Ape dei gelati: nella fascia di sosta del Corso, ai piedi della gradinata. x locale = verso il gelataio, z = verso il muso
   let GELATI = null;
@@ -65302,7 +65334,7 @@ const vita = (() => {
   function creaGelati(o) {
     const G = new THREE.Group(), f = o.f, vd = new THREE.Vector3(f[0], 0, -f[1]), u = new THREE.Vector3(-f[1], 0, -f[0]), P = k => new THREE.Vector3(o[k][0], o[k][2], -o[k][1]);
     G.position.copy(P('ape')); G.rotation.set(o.zm ? Math.atan2(o.zm[1] - o.zm[0], 2.15) : 0, Math.atan2(vd.x, vd.z), 0, 'YXZ'); G.name = 'Ape_gelati';      /* segue la pendenza della strada */ g_.add(G); const M = (c, x) => new THREE.MeshStandardMaterial({color: c, roughness: .45, envMapIntensity: .7, ...x}), omb = m => { m.castShadow = m.receiveShadow = true; return m; }, coperchi = [];
-    new GLTFLoader().load(rev('modello/ape_gelati.glb'), q => { let cop = null; q.scene.traverse(m => { if (m.isMesh) { omb(m); m.material.envMapIntensity = .5; if (m.material.transparent) { m.castShadow = false; m.material.depthWrite = false; } if (m.material.name === 'ape_coperchio') cop = m; } });
+    new GLTFLoader().load(rev(leggero('modello/ape_gelati.glb')), q => { let cop = null; q.scene.traverse(m => { if (m.isMesh) { omb(m); m.material.envMapIntensity = .5; if (m.material.transparent) { m.castShadow = false; m.material.depthWrite = false; } if (m.material.name === 'ape_coperchio') cop = m; } });
       if (cop) { cop.removeFromParent(); POZ.forEach(([x, z]) => { const m = omb(new THREE.Mesh(cop.geometry, cop.material)); m.position.set(x, YB, z); G.add(m); coperchi.push(m); }); } G.add(q.scene); }, undefined, () => console.warn('Ape non caricata'));
     // spatola piatta: l'origine e' dove la stringe la mano, la lama e' in avanti (+z)
     const spatola = new THREE.Group(), ma = omb(new THREE.Mesh(new THREE.CapsuleGeometry(.009, .10, 3, 8).rotateX(Math.PI/2), M(0xf0efe9))), la = omb(new THREE.Mesh(new THREE.BoxGeometry(.042, .004, .13), M(0xd8dadd, {metalness: .8, roughness: .3}))), pal = omb(new THREE.Mesh(new THREE.SphereGeometry(.026, 10, 7).scale(1, .62, 1.35), M(0xffffff, {roughness: .7})));
@@ -65686,6 +65718,7 @@ async function preparaProgrammi() {
 }
 
 const orologio = new THREE.Clock();
+let giroOmbre = -1;
 
 function ciclo() {
   requestAnimationFrame(ciclo);
@@ -65715,6 +65748,7 @@ function ciclo() {
   tempo.aggiorna(dt); aggiornaNuvole(dt);
   vita.aggiorna(dt); if (vita.attiva) serrande.aggiorna(dt);
   aggiornaOmbre(); aggiornaNebbia();
+  if (TEL) { renderer.shadowMap.autoUpdate = false; if (++giroOmbre % 3 === 0) renderer.shadowMap.needsUpdate = true; }      // telefoni: ombre ridisegnate un fotogramma su tre
   timerLanterne -= dtv;
   if (timerLanterne <= 0) { aggiornaIlluminazioneUrbana(); aggiornaAlberiVicini(); aggiornaPiante(); timerLanterne = 0.25; }
   envTimer -= dtv; if (envDirty && envTimer <= 0) { aggiornaEnv(); envTimer = 0.12; }
@@ -65749,6 +65783,8 @@ function onResize() {
 }
 addEventListener('resize', onResize);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { autoT = 0; autoN = 0; autoS = 0; } });
+if (TEL) campioniAlta = 2;
+if (TEL > 1) { sceltaQualita = autoFatto = true; ridotta = false; qualita = 'bassa'; }
 impostaQualita(qualita);
 piazza();
 
@@ -65772,7 +65808,7 @@ function applicaHash() {
 addEventListener('hashchange', applicaHash);
 applicaHash();
 // accesso per prove dalla console (alberi di prova, misure)
-window.V3D = {tempo, meteo, bagnato, ACQUA, cielo, precipita, sparsi, get cinema() { return cinema; }, get qualita() { return qualita; }, serrande, LAMPADE, puntiVetrine, puntiLanterne, LUNA, posizioneLuna, impostaData, vita, LUCI_CASE, passi, bloccato, preparazione, get composer() { return composer; }, get levigata() { return levigata; }, scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, suoloCalpestabile, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: renderer.campoLuce.uCampoForza.value > 0 ? puntiLanterne.length : 0, factor: fattoreLanterne}), fps: () => fps};
+window.V3D = {TEL, tempo, meteo, bagnato, ACQUA, cielo, precipita, sparsi, get cinema() { return cinema; }, get qualita() { return qualita; }, serrande, LAMPADE, puntiVetrine, puntiLanterne, LUNA, posizioneLuna, impostaData, vita, LUCI_CASE, passi, bloccato, preparazione, get composer() { return composer; }, get levigata() { return levigata; }, scene, camera, renderer, creaAlberi, impostaOra, impostaQualita, PRESET, quota, suoloCalpestabile, illuminazioneUrbana: () => ({sources: puntiLanterne.length, active: renderer.campoLuce.uCampoForza.value > 0 ? puntiLanterne.length : 0, factor: fattoreLanterne}), fps: () => fps};
 ciclo();
 preparaProgrammi();
 }
