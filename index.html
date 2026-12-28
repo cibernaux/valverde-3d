@@ -97,7 +97,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
   <h3>Veicoli dei venditori</h3>
   <ul><li>Ape: <a href="https://sketchfab.com/3d-models/ape-car-piaggio-threewheel-game-ready-8727ae5094694183adf2f04ee1a67685" target="_blank" rel="noopener">Ape Car Piaggio</a> di arca_done, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificata in gelateria</li>
   <li>Scuolabus: <a href="https://sketchfab.com/3d-models/iveco-daily-2nd-gen-3f7d73f4cddf40ef8c00d2d35513baa7" target="_blank" rel="noopener">Iveco Daily 2nd gen</a> di Randonavt, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificato</li>
-  <li>Suoni d'ambiente, tazzine e gomme delle auto: registrazioni di <a href="https://bigsoundbank.com/" target="_blank" rel="noopener">BigSoundBank</a>, Joseph Sardin (CC0); motori, pioggia e musiche dell'autoradio originali</li>
+  <li>Suoni d'ambiente, tazzine, gomme delle auto e bimbi che giocano: registrazioni di <a href="https://bigsoundbank.com/" target="_blank" rel="noopener">BigSoundBank</a>, Joseph Sardin (CC0); motori, pioggia e musiche dell'autoradio originali</li>
   <li>Persone: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, &copy; 2020 Microsoft, <a href="modello/persone_LICENZA.txt" target="_blank" rel="noopener">licenza MIT</a>, modificate</li>
   <li>Vespa: <a href="https://sketchfab.com/3d-models/1970-vespa-scooter-non-printable-bf97a3f919ed4228b3e76fd61f071e01" target="_blank" rel="noopener">1970 Vespa Scooter</a> di Kristian LaGrange, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modificata</li></ul>
   <h3>Piante</h3>
@@ -62652,7 +62652,7 @@ return { SMAAPass };
 })();
 
 
-const REVISIONE = 47;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 48;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
 const MODELLO_PESO = 196100000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
@@ -65289,6 +65289,13 @@ const vita = (() => {
     p.pos.copy(suVespa(.03*calcio, .27 + .09*calcio, -.43, V_.f)); p.gr.rotation.y = versoDi(l); posaFerma(p, dt, .53, false, 0); p.gamba = calcio; p.os[7].rotation.x += .62*calcio; p.os[9].rotation.x -= .95*calcio;
     p.gr.updateMatrixWorld(true); porta(p, 0, suVespa(.30, .98, -.90, V_.f), .9); porta(p, 1, suVespa(-.30, .98, -.90, V_.f), .9);
   }
+  // --- Ape 50 azzurra in sosta in Via Quattro Canti (Cris, 28/12/2026: punto indicato con una schermata, modello da una foto), davanti al civico 35, muso verso il Corso
+  let APE50 = null;
+  function creaApe50() {
+    const S = 100.95, N_ = -2.82, w = (a, n) => [-159.208 + .55224*a + .83368*n, -(203.394 - .83368*a + .55224*n)], y = (a, n) => { const [x, z] = w(S + a, N_ + n); return quota(x, z) + .05; }, a = y(.84, 0), d = y(-.77, 0), G = new THREE.Group(), [x, z] = w(S, N_);
+    G.position.set(x, lerp(d, a, .77/1.61), z);      /* l'asfalto sta 5 cm sopra il terreno */ G.rotation.set(-Math.atan2(a - d, 1.61), Math.atan2(.55224, .83368), Math.atan2(y(-.77, .5) - y(-.77, -.5), 1), 'YXZ'); G.name = 'Ape_50'; g_.add(G); APE50 = {G};
+    new GLTFLoader().load(rev('modello/ape50.glb'), q => { q.scene.traverse(m => { if (m.isMesh) { m.castShadow = !m.material.transparent; m.receiveShadow = true; m.material.envMapIntensity = .7; } }); G.add(q.scene); APE50.pronta = true; }, undefined, () => console.warn('Ape 50 non caricata'));
+  }
   // --- Ape dei gelati: nella fascia di sosta del Corso, ai piedi della gradinata. x locale = verso il gelataio, z = verso il muso
   let GELATI = null;
   const GUSTI = [0x7a4a2e, 0xcfa06c, 0xa4ba68, 0xf6eec4, 0xe2606a, 0xf0e2cc, 0x966848, 0xecd6b0, 0x70324e], POZ = [0, .40, -.40].flatMap(x => [-.25, -.72, -1.19].map(z => [x, z])), YB = 1.178;
@@ -65373,7 +65380,7 @@ const vita = (() => {
   // Ogni auto ha due voci: il motore, che segue i giri (tre cilindri, quattro, diesel, bus; ogni esemplare un po' diverso), e il fruscio delle gomme, che cresce col quadrato circa della velocita'
   // e si fa piu' chiaro. Con la distanza calano volume e acuti. Quali auto hanno la radio accesa e' scelto dal programma.
   const ambiente = (() => {
-    const PER = {fondo: 30, tazzine: 24, fruscio: 8, mot_tre: 4, mot_quattro: 4, mot_diesel: 4, mot_vespa: 4, mot_ape: 4, pedivella: 1, innesto: .26, calcio: .3, rimbalzo: .36, campanello: 1.5, pioggia: 16, gocce: 16, radio1: 8*4*60/118, radio2: 8*4*60/92}, B = {}, V = new Map(), BAR = [[-101.3, 24.9, -3.6], [57.5, 26.2, -43.4]].map(p => new THREE.Vector3(...p)), MAX = 12, fr = new THREE.Vector3(); let x = null, uscita = null, t = 0;
+    const PER = {fondo: 30, tazzine: 24, fruscio: 8, mot_tre: 4, mot_quattro: 4, mot_diesel: 4, mot_vespa: 4, mot_ape: 4, pedivella: 1, innesto: .26, calcio: .3, rimbalzo: .36, campanello: 1.5, bimbi: 20, pioggia: 16, gocce: 16, radio1: 8*4*60/118, radio2: 8*4*60/92}, B = {}, V = new Map(), BAR = [[-101.3, 24.9, -3.6], [57.5, 26.2, -43.4]].map(p => new THREE.Vector3(...p)), MAX = 12, fr = new THREE.Vector3(); let x = null, uscita = null, t = 0;
     const cala = (d, rif, max) => d >= max ? 0 : Math.pow(rif/Math.max(rif, d), 1.35)*(1 - (d/max)**2), aria = d => 700 + 11000*Math.exp(-d/16);      // volume e acuti (Hz) che restano alla distanza d
     const giri = v => v < 2.2 ? 850 + 420*v : v < 5 ? 640 + 330*v : v < 8.5 ? 500 + 215*v : 400 + 175*v;      // quattro marce
     const voce = a => a.voce_ ||= a.bus ? {n: 'mot_diesel', g: 1.5, k: .74, f: 1.35, ff: .80} : a.L > 4.2 ? {n: 'mot_diesel', g: 1.2, k: tra(.88, .96), f: 1.15, ff: .92} : a.L < 3.8 ? {n: 'mot_tre', g: .8, k: tra(1.02, 1.14), f: .85, ff: 1.08} : rnd() < .4 ? {n: 'mot_diesel', g: .95, k: tra(.98, 1.08), f: 1, ff: tra(.96, 1.04)} : {n: 'mot_quattro', g: .8, k: tra(.94, 1.06), f: 1, ff: tra(.96, 1.04)};
@@ -65388,6 +65395,7 @@ const vita = (() => {
         agg(a, q.n, a.pos, .055*q.g*(.6 + .06*v + .45*a.carico), 3, 42, giri(v)/1500*q.k, 1500 + 260*v + 1600*a.carico);
         if (v > .6) agg(a.suonoG ||= {}, 'fruscio', a.pos, .12*q.f*Math.pow(v/8, 1.9)*(1 + .7*bagnato.value), 3, 55, (.72 + .034*v)*q.ff, 500 + 420*v + 3000*bagnato.value);
         if (a.radio) agg(a.suono ||= {}, a.radio, a.pos, .06, 3, 30); }
+      for (const G of GIOCHI) if (G.g && G.f === 'gioca') { const p = (G.suono ||= {p: new THREE.Vector3()}).p.set(0, 0, 0); for (const q of G.L) p.addScaledVector(q.pos, 1/G.L.length); p.y += 1; agg(G.suono, 'bimbi', p, G.palla ? .075 : .035, 3, 30, G.suono.tono ||= tra(.96, 1.05), 4200); }      // schiamazzi: solo da vicino
       for (const l of [LUPINI, GELATI]) { const u = l && l.fuga; if (u && u.mot) { const ve = l === LUPINI, k = u.carico || 0; agg(u, ve ? 'mot_vespa' : 'mot_ape', l.G.position, (ve ? .32 : .36)*(.50 + .45*k + .05*u.v)*(u.cambio > 0 ? .55 : 1), 3.5, 75, u.rpm/3000, 1700 + 2400*k + 350*u.v); if (u.v > .6) agg(u.gomme ||= {}, 'fruscio', l.G.position, .06*Math.pow(u.v/8, 1.9)*(1 + .7*bagnato.value), 3, 45, .85 + .034*u.v, 500 + 420*u.v + 3000*bagnato.value); } }
       return L.sort((a, b) => b.g - a.g).slice(0, MAX);
     }
@@ -65516,7 +65524,7 @@ const vita = (() => {
       (dati.panche || []).forEach(b => PANCHE.push({p: b.p, pos: new THREE.Vector3(b.p[0], b.p[2], -b.p[1]), vie: b.vie.map((p, i) => percorso({nome: 'panca' + i, p}))})); (dati.negozi || []).forEach(o => NEGOZI.push(creaNegozio(o))); (dati.soste || []).forEach(o => soste.push({...o, occ: null, mete: (o.mete || []).map((m, i) => ({...m, per: percorso({nome: 'sosta' + i, p: m.p})}))}));
       if (dati.scuolabus) { const o = dati.scuolabus, per = strade.find(q => q.nome === o.via); SCUOLA = {per, o: {...o, occ: null}, via: percorso({nome: 'scuola', p: o.p}), porta: creaNegozio({nome: 'scuola', porta: o.porta, vie: [o.p]}), L: []}; AUTO.push(creaBus()); const G_ = genteDi('scuola'); BIMBI.forEach((q, i) => PED.push(creaBimbo({...q, vero: G_[i]}))); }
       if (dati.lupini) creaLupini(dati.lupini); if (dati.gelati) { creaGelati(dati.gelati); const G_ = [...genteDi('ragazzo'), ...genteDi('bambino')]; RAGAZZI.forEach((q, i) => PED.push(creaRagazzo({...q, vero: G_[i]}))); }
-      if (dati.vigile) creaVigile(dati.vigile);
+      creaApe50(); if (dati.vigile) creaVigile(dati.vigile);
       creaGiochi(); if (tempoDaGiochi()) for (const G of GIOCHI) if (qualita === 'alta' || G !== GIOCHI[3]) iniziaGioco(G, true);
       { const B = PANCHE.slice().sort((a, b) => a.pos.distanceTo(camera.position) + (inVista(a.pos, 60) ? 0 : 40) - b.pos.distanceTo(camera.position) - (inVista(b.pos, 60) ? 0 : 40)); for (const b of B) if (GRUPPI.length < max().gruppi - 1 && !b.g && !GIOCHI.some(G => G.banco === b)) nuovoGruppo(true, b); }      // all'apertura i gruppi sono gia' alle panchine, prima quelle davanti a chi entra
       nuovoCliente(true);
@@ -65532,10 +65540,11 @@ const vita = (() => {
       for (const p of PED) if (p.vivo && p.gr.visible && tocca(p.pos.x, p.pos.z, .5)) return true;
       if (VIGILE && VIGILE.v.gr.visible && tocca(VIGILE.v.pos.x, VIGILE.v.pos.z, .5)) return true;
       if (LUPINI && LUPINI.G.visible) { const {v, G, vd} = LUPINI; if (tocca(v.pos.x, v.pos.z, .5)) return true; for (const k of [-1.1, -.6, -.1]) if (tocca(G.position.x + vd.x*k, G.position.z + vd.z*k, .55)) return true; }
+      if (APE50 && tocca(APE50.G.position.x, APE50.G.position.z, 9)) { v1.set(nx, APE50.G.position.y, nz); APE50.G.worldToLocal(v1); if (Math.abs(v1.x) < .88 && Math.abs(v1.z) < 1.5) return true; }
       if (GELATI && GELATI.G.visible) { const {v, G} = GELATI; if (tocca(v.pos.x, v.pos.z, .5)) return true; G.worldToLocal(v1.set(nx, G.position.y, nz)); if (Math.abs(v1.x) < 1.12 && v1.z > -2.2 && v1.z < 1.75 && tocca(G.position.x, G.position.z, 9)) return true; }
       for (const a of AUTO) if (a.vivo) for (const t of [-.33, 0, .33]) if (tocca(a.pos.x + a.dir.x*a.L*t, a.pos.z + a.dir.z*a.L*t, 1.15)) return true;
       return false; },
-    AUTO, PED, GIOCHI, cade, strade, sentieri, PANCHE, NEGOZI, soste, GRUPPI, CLIENTI, AUTISTI, nuovoGruppo, scendeAutista, nuovoCliente, parteBus, get SCUOLA() { return SCUOLA; }, get LUPINI() { return LUPINI; }, nuovoLupini, get GELATI() { return GELATI; }, nuovoGelati, get VIGILE() { return VIGILE; }, fermaAuto, richiamo, get audio() { return audio; }, get suoni() { return suoni; }, set suoni(v) { suoni = v; },
+    AUTO, PED, GIOCHI, cade, strade, sentieri, PANCHE, NEGOZI, soste, GRUPPI, CLIENTI, AUTISTI, nuovoGruppo, scendeAutista, nuovoCliente, parteBus, get SCUOLA() { return SCUOLA; }, get LUPINI() { return LUPINI; }, get APE50() { return APE50; }, nuovoLupini, get GELATI() { return GELATI; }, nuovoGelati, get VIGILE() { return VIGILE; }, fermaAuto, richiamo, get audio() { return audio; }, get suoni() { return suoni; }, set suoni(v) { suoni = v; },
     conti: () => ({gruppi: GRUPPI.map(g => [g.stato, g.L.length, g.b.p.slice(0, 2)]), clienti: CLIENTI.map(c => [c.stato, c.n.nome, c.p.sacchi.length]), soste: AUTO.filter(a => a.vivo && a.sp).map(a => [a.per.nome, a.sp.s, +a.s.toFixed(1), a.tPark ? 'ferma' : a.sp.fatto ? 'riparte' : 'arriva']), soste_fatte, corse, scolari, a_scuola: SCUOLA ? SCUOLA.L.map(p => p.fase_) : [], entrati, usciti, scesi, risaliti, incontri, autisti: AUTISTI.map(u => [u.stato, u.m.tipo, u.c ? u.c.stato : ''])}), parteAuto, parteePed, passati, muoviAuto, muoviPed,
     stato: () => ({pronta, attiva, auto: AUTO.filter(a => a.vivo).map(a => ({via: a.per?.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), pedoni: PED.filter(a => a.vivo).map(a => ({via: a.per?.nome, s: +a.s.toFixed(1), v: +a.v.toFixed(2), p: a.pos.toArray().map(v => +v.toFixed(2))})), passati: {...passati}})
   };
