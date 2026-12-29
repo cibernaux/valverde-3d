@@ -62652,10 +62652,10 @@ return { SMAAPass };
 })();
 
 
-const REVISIONE = 52;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 53;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
-const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
-const MODELLO_TEL = [1, 2, 3, 4, 5].map(i => `modello_tel/parte_${i}.glb`);      // telefoni: stessa geometria, texture a meta' lato
+const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb', 'modello_web/parte_6.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb', 'modello/parte_6.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
+const MODELLO_TEL = MODELLO_URL[0].map(u => u.replace('modello_web/', 'modello_tel/'));      // telefoni: stessa geometria, texture a meta' lato
 const MODELLO_PESO = 196100000;           // byte, solo per la barra finche' non si leggono le intestazioni dei file
 const LAT = 37.579, LON = 15.125;         // Valverde (CT)
 
@@ -64115,8 +64115,8 @@ float vs(vec2 x, float y){ vec2 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
 class Cinema extends PassBase {
   constructor(w, h) {
     super(); this.needsSwap = true; this.livello = TOUCH ? 1 : 2; const o = {type: THREE.HalfFloatType, depthBuffer: false}, RT = (a, b, x) => new THREE.WebGLRenderTarget(a, b, {...o, ...x});
-    this.rA = RT(1, 1); this.rR = RT(1, 1); this.rC = RT(1, 1); this.f0 = RT(1, 1, {type: THREE.HalfFloatType}); this.f1 = RT(1, 1, {type: THREE.HalfFloatType});
-    const V = v => ({value: v}); this.U = {...ACQUA, tC: V(null), tD: V(null), tN: V(null), tR: V(null), tA: V(null), tF: V(null), PV: V(new THREE.Matrix4()), PI_: V(new THREE.Matrix4()), P_: V(new THREE.Matrix4()), VI: V(new THREE.Matrix4()), cam: V(new THREE.Vector3()), px: V(new THREE.Vector2()), solD: V(new THREE.Vector3()), solC: V(new THREE.Color()), tS: V(null), mS: V(new THREE.Matrix4()), dens: V(0), lamp: V(Array.from({length: 8}, () => new THREE.Vector4())), lampC: V(new THREE.Color(1, .74, .42)), fuoco: V(10), dt: V(.016), forzaR: V(1), cieloC: V(new THREE.Color())};
+    this.rA = RT(1, 1); this.rR = RT(1, 1); this.rO = RT(1, 1); this.rC = RT(1, 1); this.f0 = RT(1, 1, {type: THREE.HalfFloatType}); this.f1 = RT(1, 1, {type: THREE.HalfFloatType});
+    const V = v => ({value: v}); this.U = {...ACQUA, tC: V(null), tD: V(null), tN: V(null), tR: V(null), tA: V(null), tO: V(null), tF: V(null), PV: V(new THREE.Matrix4()), PI_: V(new THREE.Matrix4()), P_: V(new THREE.Matrix4()), VI: V(new THREE.Matrix4()), cam: V(new THREE.Vector3()), px: V(new THREE.Vector2()), solD: V(new THREE.Vector3()), solC: V(new THREE.Color()), tS: V(null), mS: V(new THREE.Matrix4()), dens: V(0), lamp: V(Array.from({length: 8}, () => new THREE.Vector4())), lampC: V(new THREE.Color(1, .74, .42)), fuoco: V(10), dt: V(.016), forzaR: V(1), cieloC: V(new THREE.Color())};
     const vs_ = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', testa = `varying vec2 vUv; uniform sampler2D tC, tD, tN, tR, tA, tF; uniform mat4 PV, PI_, P_, VI; uniform vec3 cam; uniform vec2 px; uniform float dt;
       vec3 vista(vec2 u, float d){ vec4 q = PI_*vec4(vec3(u, d)*2.0 - 1.0, 1.0); return q.xyz/q.w; }
       float sale(vec2 f){ return fract(52.9829189*fract(dot(f, vec2(0.06711056, 0.00583715)))); }\n`;
@@ -64141,26 +64141,36 @@ class Cinema extends PassBase {
         if (solC.r + solC.g > 0.02) { float c = dot(r, solD), fase = 0.10 + 0.62*pow(max(0.0, 0.5 + 0.5*c), 9.0), pa = T/18.0, t = pa*sale(gl_FragCoord.xy), v = 0.0; for (int i = 0; i < 18; i++) { vec4 q = mS*vec4(cam + r*t, 1.0); vec3 k = q.xyz/q.w; float lu = k.x < 0.0 || k.y < 0.0 || k.x > 1.0 || k.y > 1.0 ? 1.0 : step(k.z - 0.0004, unpackRGBAToDepth(texture2D(tS, k.xy))); v += lu*exp(-t*0.02); t += pa; } s += solC*fase*v*pa*dens; }
         for (int i = 0; i < 8; i++) { if (lamp[i].w <= 0.0) continue; vec3 q = cam - lamp[i].xyz; float b = dot(r, q), k = 1.0/sqrt(max(0.02, dot(q, q) - b*b)); s += lampC*lamp[i].w*dens*k*(atan((T + b)*k) - atan(b*k)); }
         gl_FragColor = vec4(s, 1.0); }`);
+    // ombra di contatto dei rilievi (Cris, 29/12/2026: «lavora meglio con le ombre per non far sembrare i rilievi piatti»): raggio 32 cm, per cornici, davanzali, mensole, telai e spessori che l'occlusione larga non vede
+    this.contatto = new URLSearchParams(location.search).get('contatto') === '1';   // spenta: disegna righe sui muri lontani (29/12), da rifare
+    this.mO = M(`vec2 centro(vec2 u){ vec2 t = vec2(textureSize(tD, 0)); return (floor(u*t) + 0.5)/t; }
+      void main(){ vec2 o = centro(vUv); float d = texture2D(tD, o).x; vec2 td = 1.0/vec2(textureSize(tD, 0)); gl_FragColor = vec4(1.0); if (d > 0.99999) return; vec3 p = vista(o, d); vec2 ex = vec2(td.x, 0.0), ey = vec2(0.0, td.y); vec3 xa = vista(o + ex, texture2D(tD, o + ex).x) - p, xb = p - vista(o - ex, texture2D(tD, o - ex).x), ya = vista(o + ey, texture2D(tD, o + ey).x) - p, yb = p - vista(o - ey, texture2D(tD, o - ey).x); vec3 n = normalize(cross(abs(xa.z) < abs(xb.z) ? xa : xb, abs(ya.z) < abs(yb.z) ? ya : yb)); float D = -p.z; if (D > 48.0) return;
+        float s = 0.0, g = 6.2831*sale(gl_FragCoord.xy); vec2 k = 0.5*vec2(P_[0][0], P_[1][1])/D;
+        for (int i = 0; i < 18; i++) { float a = g + float(i)*2.39996, q = 0.32*(float(i) + 0.7)/18.0; vec2 u = centro(o + vec2(cos(a), sin(a))*max(q*k, td*1.5)); vec3 v = vista(u, texture2D(tD, u).x) - p; float l = length(v); float h = dot(n, v); s += smoothstep(0.015 + 0.0008*D, 0.035 + 0.0016*D, h)*max(0.0, h/max(l, 0.001) - 0.10 - 0.004*D)*(1.0 - smoothstep(0.22, 0.60, l)); }
+        gl_FragColor = vec4(vec3(1.0 - min(0.68, s/18.0*2.6)*(1.0 - smoothstep(26.0, 48.0, D))), 1.0); }`);
     this.mF = M(`void main(){ float z = 0.0, n = 0.0; for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { float d = texture2D(tD, vec2(0.5, 0.46) + vec2(float(i), float(j))*0.018).x; float k = -vista(vec2(0.5), min(d, 0.9999)).z; z += 1.0/max(0.4, k); n += 1.0; } float f = min(n/z, 60.0), a = texture2D(tF, vec2(0.5)).x; gl_FragColor = vec4(a > 0.01 ? mix(a, f, 1.0 - exp(-dt*3.5)) : f, 0.0, 0.0, 1.0); }`);
     // somma: il riflesso si legge con cinque prese vicine (toglie la grana), la luce nell'aria pure
-    this.mC = M(`uniform float dens; void main(){ vec3 c = texture2D(tC, vUv).rgb;
+    this.mC = M(`uniform float dens; uniform sampler2D tO; void main(){ vec3 c = texture2D(tC, vUv).rgb;
       #if LIV > 0
+      #if CONTATTO
+      float oc = 0.0; for (int i = 0; i < 9; i++) oc += texture2D(tO, vUv + vec2(float(i%3) - 1.0, float(i/3) - 1.0)*px*1.9).x; c *= oc/9.0;
+      #endif
       vec4 r = vec4(0.0); for (int i = 0; i < 9; i++) { vec2 o = vec2(float(i%3) - 1.0, float(i/3) - 1.0)*px*2.2; vec4 q = texture2D(tR, vUv + o); r += vec4(q.rgb*q.a, q.a); } if (r.a > 0.0) c = mix(c, r.rgb/r.a, r.a/9.0);
       #endif
       #if LIV > 1
       vec3 a = vec3(0.0); for (int i = 0; i < 9; i++) a += texture2D(tA, vUv + vec2(float(i%3) - 1.0, float(i/3) - 1.0)*px*3.0).rgb; c += a/9.0;
       #endif
-      gl_FragColor = vec4(c, 1.0); }`, {defines: {LIV: this.livello}});
+      gl_FragColor = vec4(c, 1.0); }`, {defines: {LIV: this.livello, CONTATTO: this.contatto ? 1 : 0}});
     this.mD = M(`float cerchio(float z){ return clamp(5.2*abs(1.0/texture2D(tF, vec2(0.5)).x - 1.0/z), 0.0, 3.6); }
       void main(){ float d = texture2D(tD, vUv).x, z = -vista(vUv, min(d, 0.99995)).z, c = cerchio(z); vec4 s = vec4(texture2D(tC, vUv).rgb, 1.0); if (c > 0.35) { float g = 6.2831*sale(gl_FragCoord.xy); for (int i = 0; i < 16; i++) { float a = g + float(i)*2.39996, q = sqrt((float(i) + 0.5)/16.0); vec2 u = vUv + vec2(cos(a), sin(a))*q*c*px; float zu = -vista(u, min(texture2D(tD, u).x, 0.99995)).z, k = zu >= z - 0.4 || cerchio(zu) >= q*c ? 1.0 : 0.05; s += vec4(min(texture2D(tC, u).rgb, vec3(8.0)), 1.0)*k; } } gl_FragColor = vec4(s.rgb/s.a, 1.0); }`);
     this.q = new FSQ(this.mC); this.setSize(w, h);
   }
-  setSize(w, h) { const a = Math.max(2, Math.ceil(w/2)), b = Math.max(2, Math.ceil(h/2)); this.rR.setSize(a, b); this.rA.setSize(a, b); this.rC.setSize(w, h); this.U.px.value.set(1/w, 1/h); }
+  setSize(w, h) { const a = Math.max(2, Math.ceil(w/2)), b = Math.max(2, Math.ceil(h/2)); this.rR.setSize(a, b); this.rO.setSize(a, b); this.rA.setSize(a, b); this.rC.setSize(w, h); this.U.px.value.set(1/w, 1/h); }
   imposta(n) { if (n !== this.livello) { this.livello = n; this.mC.defines.LIV = n; this.mC.needsUpdate = true; } }
   render(r, write, read, dt) {
     const U = this.U, pass = (m, t) => { this.q.material = m; r.setRenderTarget(t); this.q.render(r); }, liv = this.livello, piove = meteo.pioggia; U.dt.value = dt || .016;
     U.tC.value = read.texture; U.tD.value = gtao.depthTexture; U.tN.value = gtao.normalTexture; U.P_.value.copy(camera.projectionMatrix); U.PI_.value.copy(camera.projectionMatrixInverse); U.VI.value.copy(camera.matrixWorld); U.cam.value.copy(camera.position);
-    U.tR.value = this.rR.texture; U.tA.value = this.rA.texture; const dof = liv > 1 && !volo;
+    U.tO.value = this.rO.texture; if (liv > 0 && this.contatto) pass(this.mO, this.rO); U.tR.value = this.rR.texture; U.tA.value = this.rA.texture; const dof = liv > 1 && !volo;
     if (liv > 0) { if (bagnato.value > .02) { pass(this.mR, this.rR); this.pulito = false; } else if (!this.pulito) { r.setRenderTarget(this.rR); const a = r.getClearAlpha(); r.setClearAlpha(0); r.clear(); r.setClearAlpha(a); this.pulito = true; } }
     if (liv > 1) { U.tS.value = sole.shadow.map ? sole.shadow.map.texture : null; U.mS.value.copy(sole.shadow.matrix); U.solD.value.copy(luceDir); U.solC.value.copy(sole.color).multiplyScalar(U.tS.value ? sole.intensity : 0); U.dens.value = .0042 + .0035*(1 - smooth(8, 35, altSole()))*giorno + .013*piove + .004*notte;
       this.lampioni(); pass(this.mA, this.rA); }
