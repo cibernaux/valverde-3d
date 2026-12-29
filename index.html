@@ -62652,7 +62652,7 @@ return { SMAAPass };
 })();
 
 
-const REVISIONE = 55;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
+const REVISIONE = 56;      // numero della pubblicazione: aumentarlo a ogni pubblicazione; appare accanto agli fps e rinnova modello e dati nella memoria del browser
 const rev = u => u + '?rev=' + REVISIONE;
 const MODELLO_URL = [['modello_web/parte_1.glb', 'modello_web/parte_2.glb', 'modello_web/parte_3.glb', 'modello_web/parte_4.glb', 'modello_web/parte_5.glb', 'modello_web/parte_6.glb'], ['modello/parte_1.glb', 'modello/parte_2.glb', 'modello/parte_3.glb', 'modello/parte_4.glb', 'modello/parte_5.glb', 'modello/parte_6.glb']];   // versione compressa (tools/comprimi_su_nodo.sh); se manca, la sorgente non compressa. Limite GitHub 100 MiB per file
 const MODELLO_TEL = MODELLO_URL[0].map(u => u.replace('modello_web/', 'modello_tel/'));      // telefoni: stessa geometria, texture a meta' lato
@@ -63817,9 +63817,11 @@ function alleggerisci(parti) {
   setTimeout(giro, 4000); setTimeout(giro, 15000); setTimeout(giro, 40000);
 }
 // Il modello usa geometria Meshopt e texture KTX2, che restano compresse anche nella memoria video (tools/comprimi_modello.py). I lettori si scaricano insieme al modello.
-async function preparaLettore() {
+async function preparaLettore(riduciPersone = false) {
   const [{creaKTX2Loader}, {MeshoptDecoder}] = await Promise.all([import('./lib/formato/KTX2Loader.js'), import('./lib/formato/meshopt_decoder.module.js')]);
   const K = creaKTX2Loader(THREE), k = new K().setTranscoderPath('lib/formato/basis/').setWorkerLimit(TEL ? 1 : Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1))).detectSupport(renderer);
+  // Le 44 texture dei pedoni hanno già il livello 896 × 512. Evita di decodificare quello doppio sui telefoni.
+  if (riduciPersone) k.workerConfig.skipTopMip = true;
   return {gl: () => new GLTFLoader().setKTX2Loader(k).setMeshoptDecoder(MeshoptDecoder), chiudi: () => k.dispose()};
 }
 let pronto = false;
@@ -64526,7 +64528,7 @@ const vita = (() => {
   let GENTE = null; const VICINI = [];
   async function caricaGente() {
     if (TEL > 1) return;      // versione minima: restano le figure semplici
-    const l = await preparaLettore();
+    const l = await preparaLettore(TEL === 1);
     try {
       const q = await l.gl().loadAsync(rev('modello/persone.glb')), J = q.parser.json, x = J.extras, geo_ = {}, qui = new THREE.Vector3();
       for (let i = 0; i < J.meshes.length; i++) { const m = await q.parser.getDependency('mesh', i), g = (m.isMesh ? m : m.children[0]).geometry, a = g.attributes.position; if (!a.fatto) { const f = new Float32Array(a.count*3); for (let k = 0; k < a.count; k++) { qui.fromBufferAttribute(a, k).multiplyScalar(x.lato).toArray(f, k*3); } a.fatto = new THREE.BufferAttribute(f, 3); } g.setAttribute('position', a.fatto); geo_[J.meshes[i].name] = g; }
